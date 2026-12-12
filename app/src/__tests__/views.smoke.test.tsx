@@ -44,6 +44,35 @@ describe("UI smoke tests", () => {
     expect(screen.getByText("Foto baixada")).toBeInTheDocument();
   });
 
+  it("expands Activity file lists progressively", () => {
+    const files = Array.from({ length: 12 }, (_, index) => ({
+      name: `arquivo-${index + 1}.txt`,
+      action: "sent" as const,
+    }));
+    const entries: ActivityEntry[] = [
+      {
+        id: "1",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Pasta Trabalho",
+        at: Date.now(),
+        profile: null,
+        files,
+      },
+    ];
+
+    render(<Activity entries={entries} onClear={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.click(screen.getByText("Sincronização concluída").closest('[role="button"]')!);
+
+    expect(screen.getByText("arquivo-8.txt")).toBeInTheDocument();
+    expect(screen.queryByText("arquivo-9.txt")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "+4 mostrar mais" }));
+
+    expect(screen.getByText("arquivo-9.txt")).toBeInTheDocument();
+    expect(screen.getByText("arquivo-12.txt")).toBeInTheDocument();
+  });
+
   it("renders fallback UI when ErrorBoundary catches an error", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     function Boom(): never {

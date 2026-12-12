@@ -1753,6 +1753,10 @@ a {
 }
 
 .file-more {
+  border: 0;
+  padding: 3px 5px;
+  background: transparent;
+  cursor: pointer;
   align-self: center;
   font-size: var(--fs-sm);
   color: var(--muted);
