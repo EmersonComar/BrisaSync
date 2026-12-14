@@ -48,11 +48,13 @@ export function Activity({
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [visiveisPorGrupo, setVisiveisPorGrupo] = useState<Record<string, number>>({});
   const [limpando, setLimpando] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     setExpanded(null);
+    setVisiveisPorGrupo({});
   }, [filter, query]);
 
   const filtered = useMemo(() => {
@@ -140,11 +142,20 @@ export function Activity({
                 const files = entry.files ?? [];
                 const aberto = expanded === entry.id;
                 return (
-                  <button
+                  <div
                     key={entry.id}
                     className={`feed-item ${aberto ? "open" : ""}`}
-                    onClick={() => setExpanded(aberto ? null : entry.id)}
+                    role="button"
+                    tabIndex={0}
                     aria-expanded={aberto}
+                    onClick={() => setExpanded(aberto ? null : entry.id)}
+                    onKeyDown={(event) => {
+                      if (event.currentTarget !== event.target) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setExpanded(aberto ? null : entry.id);
+                      }
+                    }}
                   >
                     <span className={`feed-icon ${entry.kind}`}>
                       <Icon name={iconFor(entry.kind)} size={16} />
@@ -180,32 +191,47 @@ export function Activity({
                         ) : null}
                         {files.length > 0 ? (
                           <span className="file-groups">
-                            {grupos(files).map((grupo) => (
-                              <span className="file-group" key={grupo.action}>
-                                <span className="file-group-title">
-                                  <span className={`file-dot ${grupo.action}`} />
-                                  {t(grupo.itens.length === 1 ? grupo.um : grupo.varios)}
-                                  <em>{grupo.itens.length}</em>
+                            {grupos(files).map((grupo) => {
+                              const chave = `${entry.id}:${grupo.action}`;
+                              const visiveis = visiveisPorGrupo[chave] ?? VISIVEIS;
+                              const restantes = grupo.itens.length - visiveis;
+                              return (
+                                <span className="file-group" key={grupo.action}>
+                                  <span className="file-group-title">
+                                    <span className={`file-dot ${grupo.action}`} />
+                                    {t(grupo.itens.length === 1 ? grupo.um : grupo.varios)}
+                                    <em>{grupo.itens.length}</em>
+                                  </span>
+                                  <span className="file-names">
+                                    {grupo.itens.slice(0, visiveis).map((file) => (
+                                      <span className="file-name mono" key={file.name} title={file.name}>
+                                        {file.name}
+                                      </span>
+                                    ))}
+                                    {restantes > 0 ? (
+                                      <button
+                                        type="button"
+                                        className="file-more"
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          setVisiveisPorGrupo((atuais) => ({
+                                            ...atuais,
+                                            [chave]: visiveis + VISIVEIS,
+                                          }));
+                                        }}
+                                      >
+                                        +{restantes} {t("mostrar mais")}
+                                      </button>
+                                    ) : null}
+                                  </span>
                                 </span>
-                                <span className="file-names">
-                                  {grupo.itens.slice(0, VISIVEIS).map((file) => (
-                                    <span className="file-name mono" key={file.name} title={file.name}>
-                                      {file.name}
-                                    </span>
-                                  ))}
-                                  {grupo.itens.length > VISIVEIS ? (
-                                    <span className="file-more">
-                                      +{grupo.itens.length - VISIVEIS}
-                                    </span>
-                                  ) : null}
-                                </span>
-                              </span>
-                            ))}
+                              );
+                            })}
                           </span>
                         ) : null}
                       </span>
                     ) : null}
-                  </button>
+                  </div>
                 );
               })}
             </section>

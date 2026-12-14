@@ -540,6 +540,7 @@ const EN: Record<string, string> = {
     "Syncs, conflicts and errors show up here in order.",
   "ocultar": "hide",
   "ver arquivos": "see files",
+  "mostrar mais": "show more",
   "Pasta:": "Folder:",
   "Limpar a atividade?": "Clear the activity?",
   "Limpando…": "Clearing…",
