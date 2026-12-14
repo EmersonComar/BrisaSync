@@ -243,9 +243,19 @@ async fn trocar_codigo_em(
             .and_then(Value::as_str)
             .unwrap_or_default();
         let (explicacao, explanation) = match erro {
+            "client_user_mismatch" => (
+                "esta conta Google não pode usar este projeto OAuth pessoal. \
+                 O modo pessoal só autoriza a conta que criou o projeto. \
+                 Para conectar outra conta, crie um projeto pessoal separado para ela \
+                 ou use a configuração avançada com um projeto autorizado para múltiplas contas.",
+                "this Google account cannot use this personal OAuth project. \
+                 Personal mode only allows the account that created the project. \
+                 To connect another account, create a separate personal project for it \
+                 or use advanced setup with a project authorized for multiple accounts.",
+            ),
             "invalid_client" | "unauthorized_client" => (
-                "o Google não aceitou as credenciais do projeto OAuth — confira o client_id e o client_secret em Ajustes → Avançado.",
-                "Google did not accept the OAuth project credentials — check client_id and client_secret in Settings → Advanced.",
+                "o Google não aceitou as credenciais do projeto OAuth — confira o client_id e o client_secret.",
+                "Google did not accept the OAuth project credentials — check the client_id and client_secret.",
             ),
             "invalid_grant" => (
                 "o Google não aceitou o código devolvido (ele vale uma vez só e por poucos minutos) — tente de novo.",
@@ -254,6 +264,16 @@ async fn trocar_codigo_em(
             "redirect_uri_mismatch" => (
                 "o endereço de retorno não foi aceito pelo projeto OAuth — ele precisa ser do tipo “App para computador”.",
                 "the return address was not accepted by the OAuth project — it must be a “Desktop app” client.",
+            ),
+            "access_denied" => (
+                "a autorização foi recusada. Se escolheu a conta errada, tente de novo e selecione a conta correta.",
+                "the authorization was denied. If you chose the wrong account, try again and select the correct account.",
+            ),
+            "accessNotConfigured" => (
+                "a API do Google Drive não está habilitada neste projeto. \
+                 Acesse console.cloud.google.com → APIs → Biblioteca → Google Drive API → Habilitar.",
+                "the Google Drive API is not enabled in this project. \
+                 Go to console.cloud.google.com → APIs → Library → Google Drive API → Enable.",
             ),
             _ => (
                 "não foi possível concluir a autorização com o Google.",
@@ -743,7 +763,10 @@ mod testes {
         .await
         .unwrap_err()
         .to_string();
-        assert!(erro.contains("Ajustes → Avançado"), "{erro}");
+        assert!(
+            erro.contains("confira o client_id e o client_secret"),
+            "{erro}"
+        );
         assert!(erro.contains("invalid_client"), "{erro}");
     }
 

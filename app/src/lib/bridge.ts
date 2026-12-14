@@ -26,7 +26,7 @@ export type Backend = {
   connectAccount(
     provider: string,
     name: string,
-    extra?: { url?: string; user?: string; pass?: string },
+    extra?: { url?: string; user?: string; pass?: string; clientId?: string; clientSecret?: string },
   ): Promise<Account>;
   listProfiles(): Promise<Profile[]>;
   createProfile(input: NewProfile): Promise<Profile>;
@@ -91,6 +91,8 @@ const desktop: Backend = {
       url: extra?.url,
       user: extra?.user,
       pass: extra?.pass,
+      clientId: extra?.clientId,
+      clientSecret: extra?.clientSecret,
     }),
   listProfiles: () => invoke("list_profiles"),
   createProfile: (input) => invoke("create_profile", { input }),

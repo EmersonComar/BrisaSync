@@ -16,19 +16,52 @@ function abrir() {
 }
 
 describe("AddAccountModal: aviso por provedor", () => {
-  it("Dropbox mostra o aviso do limite e 'Como contornar' leva à seção do Dropbox", () => {
-    const onOpenSettings = abrir();
+  it("Dropbox oferece o app do BrisaSync (com o limite) ou um app próprio com guia", () => {
+    const onConnect = vi.fn(async () => {});
+    render(<AddAccountModal onClose={() => {}} onConnect={onConnect} onOpenSettings={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Dropbox/ }));
     expect(screen.getByText(/500 contas/)).toBeInTheDocument();
-    expect(screen.getByText(/Ajustes → Avançado/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Como contornar" }));
-    expect(onOpenSettings).toHaveBeenCalledWith("settings-dropbox-oauth");
+    fireEvent.change(screen.getByLabelText("Nome da conta"), { target: { value: "Dropbox casa" } });
+    fireEvent.click(screen.getByRole("radio", { name: /App próprio do Dropbox/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    expect(screen.getByText("Criar o app")).toBeInTheDocument();
+    expect(onConnect).not.toHaveBeenCalled();
   });
 
-  it("Google continua levando à seção do Google", () => {
-    const onOpenSettings = abrir();
-    fireEvent.click(screen.getByRole("button", { name: "Como contornar" }));
-    expect(onOpenSettings).toHaveBeenCalledWith("settings-google-oauth");
+  it("Google não mostra o aviso de teto: cada conta usa o próprio projeto", () => {
+    abrir();
+    expect(screen.queryByRole("button", { name: "Como contornar" })).toBeNull();
+    expect(screen.getByText(/escolhe o projeto do Google/)).toBeTruthy();
+  });
+
+  it("nome da conta é obrigatório", () => {
+    abrir();
+    const continuar = screen.getByRole("button", { name: /Continuar/ });
+    expect((continuar as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Nome da conta"), { target: { value: "Drive pessoal" } });
+    expect((continuar as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("app próprio do Dropbox manda App key e App secret só desta conta", async () => {
+    const onConnect = vi.fn(async () => {});
+    render(<AddAccountModal onClose={() => {}} onConnect={onConnect} onOpenSettings={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /Dropbox/ }));
+    fireEvent.change(screen.getByLabelText("Nome da conta"), { target: { value: "Dropbox casa" } });
+    fireEvent.click(screen.getByRole("radio", { name: /App próprio do Dropbox/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Já tenho um app/ }));
+    const autorizar = screen.getByRole("button", { name: /Autorizar no navegador/ }) as HTMLButtonElement;
+    expect(autorizar.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("App key"), { target: { value: " abc123 " } });
+    fireEvent.change(screen.getByLabelText("App secret"), { target: { value: "xyz789" } });
+    expect(autorizar.disabled).toBe(false);
+    fireEvent.click(autorizar);
+    await vi.waitFor(() =>
+      expect(onConnect).toHaveBeenCalledWith("dropbox", "Dropbox casa", {
+        clientId: "abc123",
+        clientSecret: "xyz789",
+      }),
+    );
   });
 
   it("OneDrive e Nextcloud não mostram aviso de verificação", () => {

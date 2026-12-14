@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icons";
 import { Modal } from "./Modal";
+import { DriveSetupWizard } from "./DriveSetupWizard";
+import { DropboxSetupWizard } from "./DropboxSetupWizard";
 import { api, errorMessage } from "../lib/bridge";
 import { useT } from "../lib/i18n";
 
@@ -13,7 +15,7 @@ export function AddAccountModal({
   onConnect: (
     provider: string,
     name: string,
-    extra?: { url?: string; user?: string; pass?: string },
+    extra?: { url?: string; user?: string; pass?: string; clientId?: string; clientSecret?: string },
   ) => Promise<void>;
   onOpenSettings: (
     secao: "settings-google-oauth" | "settings-dropbox-oauth",
@@ -28,6 +30,25 @@ export function AddAccountModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [decorrido, setDecorrido] = useState(0);
+  const [showDriveWizard, setShowDriveWizard] = useState(false);
+  const [showDropboxWizard, setShowDropboxWizard] = useState(false);
+  /** Dropbox: app padrão (o de Ajustes ou o do BrisaSync) ou um app próprio só desta conta. */
+  const [appDropbox, setAppDropbox] = useState<"padrao" | "proprio">("padrao");
+  /** De onde vem o app padrão do Dropbox, para nomear a opção certa. */
+  const [fonteDropbox, setFonteDropbox] = useState<"usuario" | "brisasync" | "rclone">("brisasync");
+
+  useEffect(() => {
+    let vivo = true;
+    void api
+      .oauthInfo()
+      .then((info) => {
+        if (vivo) setFonteDropbox(info.dropboxFonte);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   // Mesmo prazo do backend (`login_comum::PRAZO_DO_NAVEGADOR`): dez minutos.
   const prazo = 600;
@@ -52,6 +73,14 @@ export function AddAccountModal({
   };
 
   const submit = async () => {
+    if (provider === "drive") {
+      setShowDriveWizard(true);
+      return;
+    }
+    if (provider === "dropbox" && appDropbox === "proprio") {
+      setShowDropboxWizard(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -67,6 +96,36 @@ export function AddAccountModal({
     }
   };
 
+  if (showDriveWizard) {
+    return (
+      <DriveSetupWizard
+        name={name}
+        onClose={() => {
+          setShowDriveWizard(false);
+          onClose();
+        }}
+        onConnect={onConnect}
+      />
+    );
+  }
+
+  if (showDropboxWizard) {
+    return (
+      <DropboxSetupWizard
+        name={name}
+        onVoltar={() => setShowDropboxWizard(false)}
+        onClose={() => {
+          setShowDropboxWizard(false);
+          onClose();
+        }}
+        onConnect={onConnect}
+      />
+    );
+  }
+
+  /** O botão abre um assistente (Drive, app próprio do Dropbox) ou conecta direto. */
+  const abreAssistente = provider === "drive" || (provider === "dropbox" && appDropbox === "proprio");
+
   return (
     <Modal
       title={t("Conectar conta")}
@@ -76,9 +135,18 @@ export function AddAccountModal({
           <button className="btn ghost" onClick={busy ? cancelar : onClose}>
             {t("Cancelar")}
           </button>
-          <button className="btn primary" onClick={() => void submit()} disabled={busy}>
-            {busy ? <Icon name="refresh" size={15} className="spin" /> : <Icon name="link" size={15} />}
-            {busy ? t("Aguardando autorização…") : t("Conectar")}
+          <button className="btn primary" onClick={() => void submit()} disabled={busy || !name.trim()}>
+            {busy ? (
+              <Icon name="refresh" size={15} className="spin" />
+            ) : abreAssistente ? null : (
+              <Icon name="link" size={15} />
+            )}
+            {busy
+              ? t("Aguardando autorização…")
+              : abreAssistente
+                ? t("Continuar")
+                : t("Conectar")}
+            {!busy && abreAssistente ? <Icon name="chevron-right" size={15} /> : null}
           </button>
         </>
       }
@@ -131,25 +199,26 @@ export function AddAccountModal({
       </div>
 
       <div className="field">
-        <label htmlFor="account-name">{t("Nome da conta (opcional)")}</label>
+        <label htmlFor="account-name">{t("Nome da conta")}</label>
         <input
           id="account-name"
           className="input"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder={
-            provider === "drive"
-              ? "Google Drive"
-              : provider === "onedrive"
-                ? "OneDrive"
-                : provider === "dropbox"
-                  ? "Dropbox"
-                  : "Nextcloud"
-          }
+          placeholder={t("Ex.: {exemplo}", {
+            exemplo:
+              provider === "drive"
+                ? t("Drive pessoal")
+                : provider === "onedrive"
+                  ? t("OneDrive do trabalho")
+                  : provider === "dropbox"
+                    ? t("Dropbox pessoal")
+                    : t("Nextcloud de casa"),
+          })}
           disabled={busy}
         />
         <span className="hint">
-          {t("É o nome que aparece no BrisaSync. Pode ser qualquer apelido.")}
+          {t("É o nome que aparece no BrisaSync. Escolha um que diferencie esta conta das outras.")}
         </span>
       </div>
 
@@ -198,36 +267,69 @@ export function AddAccountModal({
         </div>
       )}
 
-      {/* O projeto OAuth do app não é verificado pelo Google (teto de 100
-          contas) nem aprovado em produção pelo Dropbox (teto de 500). O caminho
-          para quem esbarrar no teto é usar um app próprio em Ajustes →
-          Avançado — melhor dizer isso antes, e não depois do erro. */}
-      {(provider === "drive" || provider === "dropbox") && !busy ? (
-        <div className="banner" style={{ alignItems: "flex-start" }}>
-          <Icon name="alert" size={16} />
-          <span>
-            {provider === "drive"
-              ? t(
-                  "O Google ainda não verificou este app: na tela do Google, clique em “Continuar”. Se aparecer “acesso bloqueado” por limite de usuários, use um projeto OAuth seu em Ajustes → Avançado.",
-                )
-              : t(
-                  "O app do BrisaSync no Dropbox ainda não tem aprovação de produção: ele aceita no máximo 500 contas, e o Dropbox pode congelar novas conexões antes disso. Se a conexão for recusada, use um app seu do Dropbox em Ajustes → Avançado.",
-                )}{" "}
-            <button
-              type="button"
-              className="link-btn"
-              onClick={() =>
-                onOpenSettings(
-                  provider === "drive"
-                    ? "settings-google-oauth"
-                    : "settings-dropbox-oauth",
-                )
-              }
-            >
-              {t("Como contornar")}
-            </button>
-          </span>
+      {/* No Drive cada conta usa um projeto OAuth próprio, escolhido no
+          assistente (DriveSetupWizard): não há teto compartilhado a avisar. */}
+      {provider === "drive" && !busy ? (
+        <div className="banner info">
+          <Icon name="info" size={16} />
+          {t("No próximo passo você escolhe o projeto do Google que vai autorizar esta conta.")}
         </div>
+      ) : null}
+
+      {/* Dropbox: o app do BrisaSync (sem aprovação de produção, teto de 500
+          contas) segue como padrão; o app próprio desta conta abre o guia
+          (DropboxSetupWizard). Melhor oferecer antes do que depois do erro. */}
+      {provider === "dropbox" && !busy ? (
+        <div className="drive-modo-lista" role="radiogroup" aria-label={t("App do Dropbox")}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={appDropbox === "padrao"}
+            className={`drive-modo-item ${appDropbox === "padrao" ? "selected" : ""}`}
+            onClick={() => setAppDropbox("padrao")}
+          >
+            <span className="drive-modo-marca" aria-hidden="true" />
+            <span className="drive-modo-texto">
+              <span className="drive-modo-titulo">
+                {fonteDropbox === "usuario" ? t("Seu app de Ajustes") : t("App do BrisaSync")}
+                <span className="badge ok">{t("Recomendado")}</span>
+              </span>
+              <span className="drive-modo-desc">
+                {fonteDropbox === "usuario"
+                  ? t("Usa o app do Dropbox que você salvou em Ajustes → Avançado.")
+                  : t(
+                      "Conecta direto, sem configurar nada. O app do BrisaSync ainda aceita no máximo 500 contas no total, e o Dropbox pode recusar conexões novas antes disso.",
+                    )}
+              </span>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={appDropbox === "proprio"}
+            className={`drive-modo-item ${appDropbox === "proprio" ? "selected" : ""}`}
+            onClick={() => setAppDropbox("proprio")}
+          >
+            <span className="drive-modo-marca" aria-hidden="true" />
+            <span className="drive-modo-texto">
+              <span className="drive-modo-titulo">{t("App próprio do Dropbox")}</span>
+              <span className="drive-modo-desc">
+                {t(
+                  "Crie um app seu no Dropbox, em uns 5 minutos, só para esta conta. A cota de requisições fica só sua e o limite do app do BrisaSync não se aplica.",
+                )}
+              </span>
+            </span>
+          </button>
+        </div>
+      ) : null}
+      {provider === "dropbox" && !busy && fonteDropbox === "usuario" && appDropbox === "padrao" ? (
+        <button
+          type="button"
+          className="link-btn drive-pular"
+          onClick={() => onOpenSettings("settings-dropbox-oauth")}
+        >
+          {t("Ver o app em Ajustes → Avançado")}
+        </button>
       ) : null}
 
       {error ? (

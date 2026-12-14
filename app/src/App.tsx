@@ -450,7 +450,7 @@ export default function App() {
     async (
       provider: string,
       name: string,
-      extra?: { url?: string; user?: string; pass?: string },
+      extra?: { url?: string; user?: string; pass?: string; clientId?: string; clientSecret?: string },
     ) => {
       const account = await api.connectAccount(provider, name, extra);
       setAccounts(await api.listAccounts());

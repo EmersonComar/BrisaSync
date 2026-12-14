@@ -237,7 +237,7 @@ class DemoBackend {
   async connectAccount(
     provider: string,
     name: string,
-    _extra?: { url?: string; user?: string; pass?: string },
+    extra?: { url?: string; user?: string; pass?: string; clientId?: string; clientSecret?: string },
   ) {
     await delay(700);
     const label =
@@ -255,7 +255,7 @@ class DemoBackend {
       provider,
       label,
       clientOrigem:
-        (provider === "drive" && Boolean(this.settings.driveClientId.trim())) ||
+        (provider === "drive" && Boolean(extra?.clientId?.trim() || this.settings.driveClientId.trim())) ||
         (provider === "dropbox" && Boolean(this.settings.dropboxClientId.trim()))
           ? "usuario"
           : "rclone",

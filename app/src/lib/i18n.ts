@@ -366,24 +366,17 @@ const EN: Record<string, string> = {
     "To come back later, just connect again (the browser opens for authorization).",
 
   // ---- conectar conta / adicionar pasta ---------------------------------
-  "Nome da conta (opcional)": "Account name (optional)",
   "Endereço do servidor": "Server URL",
   "Usuário": "Username",
   "Senha de aplicativo": "App password",
   "Gere uma senha de aplicativo em Segurança nas configurações da sua conta Nextcloud.":
     "Generate an app password under Security in your Nextcloud account settings.",
-  "É o nome que aparece no BrisaSync. Pode ser qualquer apelido.":
-    "This is the name shown in BrisaSync. Any nickname works.",
   "A autorização acontece no navegador. O BrisaSync nunca vê sua senha.":
     "Authorization happens in your browser. BrisaSync never sees your password.",
   "Aguardando a autorização no navegador — {tempo} de {prazo}.":
     "Waiting for authorization in the browser — {tempo} of {prazo}.",
   "Esta caixa fecha sozinha ao concluir. Se o navegador não abriu, clique em Cancelar e tente de novo.":
     "This dialog closes by itself when done. If the browser did not open, click Cancel and try again.",
-  "O Google ainda não verificou este app: na tela do Google, clique em “Continuar”. Se aparecer “acesso bloqueado” por limite de usuários, use um projeto OAuth seu em Ajustes → Avançado.":
-    "Google has not verified this app yet: on the Google screen, click “Continue”. If you see “access blocked” because of the user limit, use your own OAuth project in Settings → Advanced.",
-  "O app do BrisaSync no Dropbox ainda não tem aprovação de produção: ele aceita no máximo 500 contas, e o Dropbox pode congelar novas conexões antes disso. Se a conexão for recusada, use um app seu do Dropbox em Ajustes → Avançado.":
-    "BrisaSync's Dropbox app does not have production approval yet: it accepts at most 500 accounts, and Dropbox may freeze new connections before that. If the connection is refused, use your own Dropbox app in Settings → Advanced.",
   "Como contornar":
     "How to work around it",
   "Aguardando autorização…": "Waiting for authorization…",
@@ -593,8 +586,8 @@ const EN: Record<string, string> = {
   "Autorizada com o projeto OAuth do BrisaSync":
     "Authorized with the BrisaSync OAuth project",
   "cota do BrisaSync": "BrisaSync quota",
-  "Autorizada no projeto OAuth compartilhado do rclone, de antes desta versão: reconecte a conta (em Avançado) para usar a cota do BrisaSync.":
-    "Authorized on rclone's shared OAuth project, from before this version: reconnect the account (under Advanced) to use the BrisaSync quota.",
+  "Autorizada no projeto OAuth compartilhado do rclone, de uma versão antiga: conecte a conta de novo com um projeto seu para ter uma cota própria.":
+    "Authorized on rclone's shared OAuth project, from an old version: connect the account again with a project of your own to get your own quota.",
   "projeto antigo · reconectar": "old project · reconnect",
   "Motor de sincronização": "Sync engine",
   "não encontrado": "not found",
@@ -847,6 +840,228 @@ const EN: Record<string, string> = {
     "Release candidate: ready to use, barring last-minute issues.",
   "Versão candidata: pronta para uso, salvo problemas de última hora. Se algo der errado, conte em github.com/fabio-agreles/BrisaSync/issues.":
     "Release candidate: ready to use, barring last-minute issues. If something goes wrong, tell us at github.com/fabio-agreles/BrisaSync/issues.",
+  "Nome da conta":
+    "Account name",
+  "Ex.: {exemplo}":
+    "e.g., {exemplo}",
+  "Drive pessoal":
+    "Personal Drive",
+  "OneDrive do trabalho":
+    "Work OneDrive",
+  "Dropbox pessoal":
+    "Personal Dropbox",
+  "Nextcloud de casa":
+    "Home Nextcloud",
+  "É o nome que aparece no BrisaSync. Escolha um que diferencie esta conta das outras.":
+    "This is the name shown in BrisaSync. Pick one that tells this account apart from the others.",
+  "No próximo passo você escolhe o projeto do Google que vai autorizar esta conta.":
+    "In the next step you choose the Google project that will authorize this account.",
+  // DropboxSetupWizard
+  "Adicione também o endereço de reserva:":
+    "Also add the fallback address:",
+  "Ainda na aba Settings, copie o App key e o App secret (clique em Show para ver o secret) e cole aqui:":
+    "Still in the Settings tab, copy the App key and App secret (click Show to see the secret) and paste them here:",
+  "App do BrisaSync":
+    "BrisaSync app",
+  "App do Dropbox":
+    "Dropbox app",
+  "App próprio do Dropbox":
+    "Your own Dropbox app",
+  "Conecta direto, sem configurar nada. O app do BrisaSync ainda aceita no máximo 500 contas no total, e o Dropbox pode recusar conexões novas antes disso.":
+    "Connects right away, nothing to set up. The BrisaSync app still accepts at most 500 accounts in total, and Dropbox may refuse new connections before that.",
+  "Copiar o App key e o App secret":
+    "Copy the App key and App secret",
+  "Criar app no Dropbox":
+    "Create app on Dropbox",
+  "Criar o app":
+    "Create the app",
+  "Crie um app seu no Dropbox, em uns 5 minutos, só para esta conta. A cota de requisições fica só sua e o limite do app do BrisaSync não se aplica.":
+    "Create your own Dropbox app, in about 5 minutes, just for this account. The request quota is yours alone and the BrisaSync app's limit does not apply.",
+  "Dê um nome único (ex.: BrisaSync de Ana) e clique em Create app.":
+    "Give it a unique name (e.g., Ana's BrisaSync) and click Create app.",
+  "Em Choose an API, selecione Scoped access.":
+    "Under Choose an API, select Scoped access.",
+  "Em Choose the type of access, escolha Full Dropbox para sincronizar qualquer pasta. App folder limita o app a uma pasta só, em Apps.":
+    "Under Choose the type of access, choose Full Dropbox to sync any folder. App folder limits the app to a single folder, under Apps.",
+  "Entre no Dropbox com a conta que você quer sincronizar e abra:":
+    "Sign in to Dropbox with the account you want to sync and open:",
+  "Já tenho um app: colar o App key e o App secret":
+    "I already have an app: paste the App key and App secret",
+  "Marcar as permissões":
+    "Check the permissions",
+  "Na aba Permissions do app, marque estas permissões e clique em Submit:":
+    "In the app's Permissions tab, check these permissions and click Submit:",
+  "Na aba Settings, em OAuth 2 → Redirect URIs, cole este endereço e clique em Add:":
+    "In the Settings tab, under OAuth 2 → Redirect URIs, paste this address and click Add:",
+  "O App secret fica salvo só neste computador e vale só para esta conta.":
+    "The App secret is saved only on this computer and applies only to this account.",
+  "O Dropbox compara letra por letra: a porta 53682 e a barra no final precisam estar iguais.":
+    "Dropbox compares character by character: port 53682 and the trailing slash must match.",
+  "Registrar o endereço de retorno":
+    "Register the redirect address",
+  "Se mudar as permissões depois, o Dropbox pede uma autorização nova: remova a conta no BrisaSync e conecte de novo.":
+    "If you change the permissions later, Dropbox requires a new authorization: remove the account in BrisaSync and connect it again.",
+  "Seu app de Ajustes":
+    "Your app from Settings",
+  "Usa o app do Dropbox que você salvou em Ajustes → Avançado.":
+    "Uses the Dropbox app you saved in Settings → Advanced.",
+  "Ver o app em Ajustes → Avançado":
+    "See the app in Settings → Advanced",
+  // DriveSetupWizard
+  "Autorizar a conta":
+    "Authorize the account",
+  "Criar o projeto pessoal":
+    "Create the personal project",
+  "Importar as credenciais":
+    "Import the credentials",
+  "(já abre no projeto {projeto})":
+    "(opens in project {projeto})",
+  "Abra o Console com a mesma conta Google que você quer sincronizar:":
+    "Open the Console with the same Google account you want to sync:",
+  "Abrir a Google Drive API":
+    "Open the Google Drive API",
+  "Abrir Acesso a dados (Data Access)":
+    "Open Data Access",
+  "Abrir o Google Auth Platform":
+    "Open Google Auth Platform",
+  "Abrir Público (Audience)":
+    "Open Audience",
+  "Adicionar os usuários de teste":
+    "Add the test users",
+  "Antes de fechar, clique em Download JSON e importe o arquivo abaixo.":
+    "Before closing, click Download JSON and import the file below.",
+  "Ativar a Google Drive API":
+    "Enable the Google Drive API",
+  "Cada conta Google precisa do próprio projeto pessoal. Para conectar outra conta, repita este caminho com ela.":
+    "Each Google account needs its own personal project. To connect another account, repeat this path with it.",
+  "Clique em Adicionar ou remover escopos (Add or remove scopes) e cole este escopo:":
+    "Click Add or remove scopes and paste this scope:",
+  "Clique em Ativar (Enable). Se aparecer Gerenciar (Manage), ela já está ativa.":
+    "Click Enable. If you see Manage, it is already enabled.",
+  "Clique em Atualizar (Update) e depois em Salvar (Save).":
+    "Click Update, then Save.",
+  "Configurar a tela de consentimento":
+    "Set up the consent screen",
+  "Configurar projeto compartilhado":
+    "Set up a shared project",
+  "Confira no seletor do topo da página que o projeto novo está selecionado antes de seguir.":
+    "Check in the selector at the top of the page that the new project is selected before moving on.",
+  "Contas Gmail comuns ou de organizações diferentes.":
+    "Regular Gmail accounts or accounts from different organizations.",
+  "Copiado":
+    "Copied",
+  "Criar cliente OAuth":
+    "Create OAuth client",
+  "Criar o cliente e baixar o JSON":
+    "Create the client and download the JSON",
+  "Criar o projeto":
+    "Create the project",
+  "Criar projeto no Console":
+    "Create project in the Console",
+  "Dê um nome (ex.: BrisaSync) e clique em Criar (Create).":
+    "Give it a name (e.g., BrisaSync) and click Create.",
+  "Dê um nome, por exemplo BrisaSync, e clique em Criar (Create).":
+    "Give it a name, for example BrisaSync, and click Create.",
+  "e clique em Começar (Get started).":
+    "and click Get started.",
+  "Em modo de teste, o Google encerra a autorização a cada 7 dias e o BrisaSync pede para autorizar de novo. Para evitar isso, clique em Publicar app (Publish app) na mesma página. O app publicado sem verificação mostra o aviso de app não verificado e aceita até 100 contas.":
+    "In testing mode, Google ends the authorization every 7 days and BrisaSync asks you to authorize again. To avoid this, click Publish app on the same page. A published app without verification shows the unverified app warning and accepts up to 100 accounts.",
+  "Em Público (Audience), escolha a opção que combina com as suas contas:":
+    "Under Audience, choose the option that fits your accounts:",
+  "Em Tipo de aplicativo (Application type), escolha App para computador (Desktop app).":
+    "Under Application type, choose Desktop app.",
+  "Em Usuários de teste (Test users), adicione o e-mail de cada conta Google que vai conectar ao BrisaSync.":
+    "Under Test users, add the email of each Google account that will connect to BrisaSync.",
+  "Entre no Console do Google com a conta que vai administrar o projeto. Ela não precisa ser uma das contas sincronizadas.":
+    "Sign in to the Google Console with the account that will manage the project. It does not need to be one of the synced accounts.",
+  "Escolha uma conta que esteja na lista de usuários de teste do projeto.":
+    "Choose an account that is on the project's test user list.",
+  "Etapas do guia":
+    "Guide steps",
+  "Externo (External)":
+    "External",
+  "Externo começa em modo de teste (Testing). Você vai adicionar as contas na etapa de usuários de teste.":
+    "External starts in Testing mode. You will add the accounts in the test users step.",
+  "Guarde o arquivo. Para conectar outra conta deste projeto depois, escolha Já tenho um cliente OAuth e importe o mesmo arquivo.":
+    "Keep the file. To connect another account to this project later, choose I already have an OAuth client and import the same file.",
+  "Importar o JSON":
+    "Import the JSON",
+  "Importe o JSON ou cole o Client ID e o Client Secret de um projeto que já está configurado.":
+    "Import the JSON or paste the Client ID and Client Secret of a project that is already set up.",
+  "Importe o JSON que você baixou na última etapa do guia.":
+    "Import the JSON you downloaded in the last step of the guide.",
+  "Interno (Internal)":
+    "Internal",
+  "Interno não tem limite de usuários, não expira a autorização e não passa por verificação do Google.":
+    "Internal has no user limit, does not expire the authorization and does not go through Google verification.",
+  "Já fiz tudo isso: importar o JSON":
+    "I've done all this: import the JSON",
+  "Já tenho um cliente OAuth":
+    "I already have an OAuth client",
+  "Leva uns 10 minutos no Console do Google. Depois, todas as contas autorizadas usam o mesmo arquivo de credenciais.":
+    "Takes about 10 minutes in the Google Console. After that, every authorized account uses the same credentials file.",
+  "Liberar o acesso ao Drive":
+    "Allow Drive access",
+  "Na janela que abrir, clique em Baixar JSON (Download JSON). Esse arquivo é o que o BrisaSync vai importar.":
+    "In the window that opens, click Download JSON. That file is what BrisaSync will import.",
+  "O Client Secret fica salvo só neste computador e nunca é enviado ao BrisaSync.":
+    "The Client Secret is saved only on this computer and is never sent to BrisaSync.",
+  "Preencha o nome do app (ex.: BrisaSync) e o e-mail de suporte.":
+    "Fill in the app name (e.g., BrisaSync) and the support email.",
+  "Prefiro colar o Client ID e o Client Secret":
+    "I'd rather paste the Client ID and Client Secret",
+  "Projeto compartilhado":
+    "Shared project",
+  "Próximo":
+    "Next",
+  "Público do projeto":
+    "Project audience",
+  "Se aparecer o aviso de app não verificado, clique em Avançado e depois em Acessar. O app é o seu próprio projeto.":
+    "If the unverified app warning appears, click Advanced and then Go to the app. The app is your own project.",
+  "Selecione Create a new project, escolha Desktop app, dê um nome ao cliente OAuth (ex.: BrisaSync) e clique em Continue.":
+    "Select Create a new project, choose Desktop app, name the OAuth client (e.g., BrisaSync) and click Continue.",
+  "Só contas do mesmo Google Workspace que é dono do projeto.":
+    "Only accounts from the same Google Workspace that owns the project.",
+  "Tipo de projeto":
+    "Project type",
+  "Um projeto do Google Cloud para várias contas, como família, equipe ou Google Workspace. O BrisaSync mostra o passo a passo.":
+    "One Google Cloud project for several accounts, such as family, team or Google Workspace. BrisaSync walks you through it.",
+  "Um projeto do Google só seu, criado em poucos cliques. Autoriza apenas a conta que o criou.":
+    "A Google project of your own, created in a few clicks. It authorizes only the account that created it.",
+  "Use o JSON de um cliente OAuth do tipo Desktop app. Se o projeto for compartilhado, a conta que você vai conectar precisa estar liberada nele.":
+    "Use the JSON of a Desktop app OAuth client. If the project is shared, the account you are connecting must be allowed in it.",
+  "Conectar Google Drive": "Connect Google Drive",
+  "O Google exige que cada instalação use um projeto OAuth próprio. Escolha como configurar o seu:":
+    "Google requires each installation to use its own OAuth project. Choose how to set yours up:",
+  "Conexão pessoal": "Personal connection",
+  "Recomendado": "Recommended",
+  "Continuar": "Continue",
+  "Credenciais OAuth (arquivo JSON)": "OAuth credentials (JSON file)",
+  "Criar projeto pessoal e baixar credenciais": "Create personal project and download credentials",
+  "Passo 1:": "Step 1:",
+  "Importado": "Imported",
+  "ou": "or",
+  "A Google Drive API precisa estar habilitada no projeto para que o BrisaSync possa sincronizar.":
+    "The Google Drive API must be enabled in the project for BrisaSync to sync.",
+  "Abrir Console do Google": "Open Google Console",
+  "Autorizar conta": "Authorize account",
+  "Autorizar no navegador": "Authorize in browser",
+  "Escolha a conta Google que quer sincronizar.": "Choose the Google account you want to sync.",
+  "Escolha a mesma conta Google que criou o projeto pessoal.":
+    "Choose the same Google account that created the personal project.",
+  "Usar outro projeto": "Use another project",
+  "Política de privacidade:": "Privacy policy:",
+  "O BrisaSync vai abrir o navegador para você autorizar o acesso ao Google Drive.":
+    "BrisaSync will open the browser for you to authorize access to Google Drive.",
+  "Sua senha do Google nunca é informada ao BrisaSync.":
+    "Your Google password is never shared with BrisaSync.",
+  "Voltar": "Back",
+  "Importar arquivo JSON": "Import JSON file",
+  "Importar credenciais": "Import credentials",
+  "Importar outro arquivo": "Import another file",
+  "Habilitar a Google Drive API": "Enable the Google Drive API",
+  "As novas contas do Google Drive usam o projeto escolhido no assistente de conexão, e cada conta já conectada continua com o projeto com que foi autorizada. Estes campos não mudam as contas existentes.":
+    "New Google Drive accounts use the project chosen in the connection wizard, and each connected account keeps the project it was authorized with. These fields don't change existing accounts.",
 };
 
 export type ChaveDeTraducao = keyof typeof EN;

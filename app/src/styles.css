@@ -2846,3 +2846,268 @@ a {
   background: var(--surface-3);
   font-size: var(--fs-sm);
 }
+
+/* ---------- assistente do Google Drive ---------- */
+
+/* Texto longo não pode espremer o ícone do aviso. */
+.banner > svg {
+  flex: none;
+}
+
+.drive-modo-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drive-modo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  text-align: left;
+  color: var(--text);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.drive-modo-item:hover {
+  border-color: var(--border-strong);
+}
+
+.drive-modo-item.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  background: var(--surface);
+}
+
+.drive-modo-item.compacto {
+  padding: 9px 12px;
+}
+
+.drive-modo-marca {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.drive-modo-item.selected .drive-modo-marca {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 4px, transparent 5px);
+}
+
+.drive-modo-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.drive-modo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.drive-modo-desc {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.drive-publico {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.drive-passos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.5;
+}
+
+.drive-passos li::marker {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.drive-nota {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+
+.drive-etapas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-etapas li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drive-etapas li + li::before {
+  content: "";
+  width: 18px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.drive-etapas li.feita + li::before,
+.drive-etapas li.feita::before {
+  background: var(--accent);
+}
+
+.drive-etapas button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.drive-etapas button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.drive-etapas li.feita button {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.drive-etapas li.atual button {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.drive-etapa-titulo {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.drive-etapa {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drive-etapa p {
+  margin: 0;
+}
+
+.drive-pular {
+  align-self: flex-start;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.link-externo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-externo:hover {
+  text-decoration-thickness: 2px;
+}
+
+.link-externo:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-code);
+}
+
+.drive-erro-link {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  color: var(--danger-ink);
+}
+
+.drive-copiavel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-sm);
+  background: var(--surface-2);
+}
+
+.drive-copiavel code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+}
+
+.drive-manual summary {
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.drive-manual[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.drive-manual[open] summary {
+  margin-bottom: 2px;
+}
+
+.drive-permissoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive-permissoes code {
+  display: inline-block;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-code);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+}

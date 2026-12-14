@@ -183,7 +183,7 @@ export function AbaContas({
                       <span
                         className="badge muted"
                         title={t(
-                          "Autorizada no projeto OAuth compartilhado do rclone, de antes desta versão: reconecte a conta (em Avançado) para usar a cota do BrisaSync.",
+                          "Autorizada no projeto OAuth compartilhado do rclone, de uma versão antiga: conecte a conta de novo com um projeto seu para ter uma cota própria.",
                         )}
                       >
                         {t("projeto antigo · reconectar")}
@@ -256,6 +256,12 @@ export function AbaContas({
         <div className="card-body" style={{ paddingTop: 10 }}>
           <div className="advanced">
             <div>
+              <div className="banner info" style={{ marginBottom: 10 }}>
+                <Icon name="info" size={16} />
+                {t(
+                  "As novas contas do Google Drive usam o projeto escolhido no assistente de conexão, e cada conta já conectada continua com o projeto com que foi autorizada. Estes campos não mudam as contas existentes.",
+                )}
+              </div>
               <p className="muted" style={{ fontSize: "var(--fs-md)" }}>
                 {t(
                   "O Google cobra a cota de requisições por minuto no projeto OAuth usado na autorização. O projeto compartilhado do rclone é usado por todos os usuários dele e vive estourado — daí a sincronização arrastar mesmo com banda sobrando.",

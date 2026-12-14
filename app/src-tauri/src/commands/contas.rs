@@ -214,6 +214,8 @@ async fn nomes_e_contagem(state: &AppState, provider: &str) -> AppResult<(Vec<St
     Ok((todos, do_provedor))
 }
 
+// Comando do Tauri: os argumentos chegam soltos do `invoke`, um por campo.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn connect_account(
     app: AppHandle,
@@ -223,6 +225,8 @@ pub async fn connect_account(
     url: Option<String>,
     user: Option<String>,
     pass: Option<String>,
+    client_id: Option<String>,
+    client_secret: Option<String>,
 ) -> AppResult<Account> {
     if !matches!(
         provider.as_str(),
@@ -260,6 +264,24 @@ pub async fn connect_account(
     // passar pelo fluxo interativo do rclone — que terminava numa página dizendo
     // “All done. Please go back to rclone.”.
     if provider == "drive" {
+        // Credenciais passadas pelo wizard tem prioridade sobre as globais de Ajustes.
+        // Assim cada conta pode ter seu proprio projeto OAuth (Personal mode).
+        if let (Some(id), Some(secret)) = (client_id.as_deref(), client_secret.as_deref()) {
+            let id = id.trim();
+            let secret = secret.trim();
+            if !id.is_empty() && !secret.is_empty() {
+                if !id.ends_with(oauth::SUFIXO_CLIENT_ID) {
+                    return Err(AppError::new(crate::idioma::texto(
+                        "o client_id do Google termina em .apps.googleusercontent.com \
+                         — confira se colou o valor certo.",
+                        "the Google client_id ends in .apps.googleusercontent.com \
+                         — check that you pasted the right value.",
+                    )));
+                }
+                parametros = json!({ "client_id": id, "client_secret": secret });
+            }
+        }
+
         let par = (
             parametros
                 .get("client_id")
@@ -296,6 +318,20 @@ pub async fn connect_account(
     // em `parametros_do_provedor`), quem autoriza é o app; sem nenhum, segue o
     // fluxo interativo do rclone com o app dele.
     if provider == "dropbox" {
+        // App passado pelo assistente (app próprio desta conta) tem prioridade
+        // sobre o de Ajustes → Avançado. Fica gravado no remote e a renovação do
+        // token lê de lá (`remote_changes`), então cada conta mantém o seu.
+        if let (Some(id), Some(secret)) = (client_id.as_deref(), client_secret.as_deref()) {
+            if !id.trim().is_empty() || !secret.trim().is_empty() {
+                let (id, secret) = crate::login_dropbox::par_valido(id, secret).ok_or_else(|| {
+                    AppError::new(crate::idioma::texto(
+                        "preencha o App key e o App secret do Dropbox, sem espaços — confira se colou só os valores.",
+                        "fill in the Dropbox App key and App secret, without spaces — check that you pasted only the values.",
+                    ))
+                })?;
+                parametros = json!({ "client_id": id, "client_secret": secret });
+            }
+        }
         let par = (
             parametros
                 .get("client_id")
