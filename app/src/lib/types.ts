@@ -79,6 +79,9 @@ export type ActivityEntry = {
   profile: string | null;
   /** O que cada arquivo fez nesta sincronização (vazio = nada mudou). */
   files?: FileChange[];
+  /** Mudanças de cada ação além das listadas em `files` (o motor guarda só os
+   *  primeiros nomes). Ausente quando a lista está completa. */
+  filesOmitted?: Partial<Record<FileChange["action"], number>>;
 };
 
 export type Settings = {

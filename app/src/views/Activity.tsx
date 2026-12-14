@@ -61,13 +61,17 @@ export function Activity({
     const byKind = filter === "all" ? entries : entries.filter((entry) => entry.kind === filter);
     const q = query.trim().toLowerCase();
     if (!q) return byKind;
+    // Procura no texto gravado e no texto que aparece na tela: um registro
+    // gravado em português aparece traduzido quando o app está em inglês.
+    const casa = (texto: string | undefined) =>
+      !!texto && (texto.toLowerCase().includes(q) || t(texto).toLowerCase().includes(q));
     return byKind.filter((entry) => {
-      if (entry.title.toLowerCase().includes(q)) return true;
-      if (entry.detail?.toLowerCase().includes(q)) return true;
+      if (casa(entry.title)) return true;
+      if (casa(entry.detail)) return true;
       if (entry.files?.some((f) => f.name.toLowerCase().includes(q))) return true;
       return false;
     });
-  }, [entries, filter, query]);
+  }, [entries, filter, query, t]);
 
   // "Hoje", "Ontem" e as datas dependem do idioma: sem ele aqui, trocar o idioma
   // deixava os rótulos do dia no idioma antigo.
@@ -142,43 +146,40 @@ export function Activity({
                 const files = entry.files ?? [];
                 const aberto = expanded === entry.id;
                 return (
-                  <div
-                    key={entry.id}
-                    className={`feed-item ${aberto ? "open" : ""}`}
-                    role="button"
-                    tabIndex={0}
-                    aria-expanded={aberto}
-                    onClick={() => setExpanded(aberto ? null : entry.id)}
-                    onKeyDown={(event) => {
-                      if (event.currentTarget !== event.target) return;
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setExpanded(aberto ? null : entry.id);
-                      }
-                    }}
-                  >
-                    <span className={`feed-icon ${entry.kind}`}>
-                      <Icon name={iconFor(entry.kind)} size={16} />
-                    </span>
-                    <span style={{ minWidth: 0 }}>
-                      <span className="feed-title" style={{ display: "block" }}>
-                        {t(entry.title)}
+                  <div key={entry.id} className={`feed-item ${aberto ? "open" : ""}`}>
+                    {/* Só o cabeçalho é o botão: a lista aberta fica fora dele, para o
+                        "mostrar mais" não ficar dentro de outro controle e para dar
+                        para selecionar e copiar os nomes sem fechar a linha. */}
+                    <button
+                      type="button"
+                      className="feed-head"
+                      aria-expanded={aberto}
+                      aria-controls={aberto ? `atividade-${entry.id}` : undefined}
+                      onClick={() => setExpanded(aberto ? null : entry.id)}
+                    >
+                      <span className={`feed-icon ${entry.kind}`}>
+                        <Icon name={iconFor(entry.kind)} size={16} />
                       </span>
-                      <span className="feed-detail" style={{ display: "block" }}>
-                        {t(entry.detail)}
-                      </span>
-                      {files.length > 0 ? (
-                        <span className="file-summary">
-                          <span className="file-count">{resumoTexto(files)}</span>
-                          <span className="file-hint">{aberto ? t("ocultar") : t("ver arquivos")}</span>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="feed-title" style={{ display: "block" }}>
+                          {t(entry.title)}
                         </span>
-                      ) : null}
-                    </span>
-                    <span className="feed-time" title={new Date(entry.at).toLocaleString(locale())}>
-                      {clock(entry.at)}
-                    </span>
+                        <span className="feed-detail" style={{ display: "block" }}>
+                          {t(entry.detail)}
+                        </span>
+                        {files.length > 0 ? (
+                          <span className="file-summary">
+                            <span className="file-count">{resumoTexto(files, entry.filesOmitted)}</span>
+                            <span className="file-hint">{aberto ? t("ocultar") : t("ver arquivos")}</span>
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="feed-time" title={new Date(entry.at).toLocaleString(locale())}>
+                        {clock(entry.at)}
+                      </span>
+                    </button>
                     {aberto ? (
-                      <span className="feed-expanded">
+                      <div className="feed-expanded" id={`atividade-${entry.id}`}>
                         <strong>{relativeTime(entry.at)}</strong> ·{" "}
                         {new Date(entry.at).toLocaleString(locale())}
                         <br />
@@ -191,7 +192,7 @@ export function Activity({
                         ) : null}
                         {files.length > 0 ? (
                           <span className="file-groups">
-                            {grupos(files).map((grupo) => {
+                            {grupos(files, entry.filesOmitted).map((grupo) => {
                               const chave = `${entry.id}:${grupo.action}`;
                               const visiveis = visiveisPorGrupo[chave] ?? VISIVEIS;
                               const restantes = grupo.itens.length - visiveis;
@@ -199,8 +200,8 @@ export function Activity({
                                 <span className="file-group" key={grupo.action}>
                                   <span className="file-group-title">
                                     <span className={`file-dot ${grupo.action}`} />
-                                    {t(grupo.itens.length === 1 ? grupo.um : grupo.varios)}
-                                    <em>{grupo.itens.length}</em>
+                                    {t(grupo.total === 1 ? grupo.um : grupo.varios)}
+                                    <em>{grupo.total}</em>
                                   </span>
                                   <span className="file-names">
                                     {grupo.itens.slice(0, visiveis).map((file) => (
@@ -222,6 +223,10 @@ export function Activity({
                                       >
                                         +{restantes} {t("mostrar mais")}
                                       </button>
+                                    ) : grupo.semNome > 0 ? (
+                                      <span className="file-more-note">
+                                        {t("e mais {n} não listados", { n: grupo.semNome })}
+                                      </span>
                                     ) : null}
                                   </span>
                                 </span>
@@ -229,7 +234,7 @@ export function Activity({
                             })}
                           </span>
                         ) : null}
-                      </span>
+                      </div>
                     ) : null}
                   </div>
                 );

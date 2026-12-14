@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -237,6 +239,11 @@ pub struct ActivityEntry {
     /// movimento ou em registros gravados antes desta versão).
     #[serde(default)]
     pub files: Vec<FileChange>,
+    /// Quantas mudanças de cada ação (`sent`, `received`…) aconteceram além das
+    /// listadas em `files`, que guarda só as primeiras. Vazio quando a lista
+    /// está completa e em registros gravados antes desta versão.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub files_omitted: BTreeMap<String, u32>,
 }
 
 /// Uma linha do histórico por arquivo, já traduzida para o ponto de vista do

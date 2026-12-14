@@ -1,8 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Activity } from "../views/Activity";
+import { definirIdioma } from "../lib/i18n";
 import { api } from "../lib/bridge";
 import { AddFolderModal } from "../components/AddFolderModal";
 import { Conflicts } from "../views/Conflicts";
@@ -62,7 +63,7 @@ describe("UI smoke tests", () => {
     ];
 
     render(<Activity entries={entries} onClear={vi.fn().mockResolvedValue(undefined)} />);
-    fireEvent.click(screen.getByText("Sincronização concluída").closest('[role="button"]')!);
+    fireEvent.click(screen.getByText("Sincronização concluída").closest("button")!);
 
     expect(screen.getByText("arquivo-8.txt")).toBeInTheDocument();
     expect(screen.queryByText("arquivo-9.txt")).not.toBeInTheDocument();
@@ -71,6 +72,97 @@ describe("UI smoke tests", () => {
 
     expect(screen.getByText("arquivo-9.txt")).toBeInTheDocument();
     expect(screen.getByText("arquivo-12.txt")).toBeInTheDocument();
+  });
+
+  it("keeps Activity file lists outside the row toggle and accessible by keyboard", () => {
+    const files = Array.from({ length: 10 }, (_, index) => ({
+      name: `arquivo-${index + 1}.txt`,
+      action: "sent" as const,
+    }));
+    const entries: ActivityEntry[] = [
+      {
+        id: "1",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Pasta Trabalho",
+        at: Date.now(),
+        profile: null,
+        files,
+      },
+    ];
+
+    render(<Activity entries={entries} onClear={vi.fn().mockResolvedValue(undefined)} />);
+    const linha = screen.getByText("Sincronização concluída").closest("button")!;
+    fireEvent.click(linha);
+    expect(linha).toHaveAttribute("aria-expanded", "true");
+
+    // Nenhum controle dentro de outro: o "mostrar mais" e os nomes ficam fora do botão da linha.
+    const mais = screen.getByRole("button", { name: "+2 mostrar mais" });
+    expect(linha.contains(mais)).toBe(false);
+    expect(linha.contains(screen.getByText("arquivo-1.txt"))).toBe(false);
+    expect(document.getElementById(linha.getAttribute("aria-controls")!)).toContainElement(mais);
+
+    // Clicar num nome ou no "mostrar mais" não fecha a linha.
+    fireEvent.click(screen.getByText("arquivo-1.txt"));
+    fireEvent.click(mais);
+    expect(linha).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("arquivo-10.txt")).toBeInTheDocument();
+
+    fireEvent.click(linha);
+    expect(linha).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("finds Activity entries by the translated title when the app is in English", () => {
+    const entries: ActivityEntry[] = [
+      {
+        id: "1",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Pasta Trabalho",
+        at: Date.now(),
+        profile: null,
+      },
+    ];
+    act(() => definirIdioma("en"));
+    try {
+      render(<Activity entries={entries} onClear={vi.fn().mockResolvedValue(undefined)} />);
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sync finished" } });
+      expect(screen.getByText("Sync finished")).toBeInTheDocument();
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: "sincronização" } });
+      expect(screen.getByText("Sync finished")).toBeInTheDocument();
+    } finally {
+      act(() => definirIdioma("pt"));
+    }
+  });
+
+  it("shows the real Activity totals when the engine kept only part of the names", () => {
+    const files = Array.from({ length: 80 }, (_, index) => ({
+      name: `arquivo-${index + 1}.txt`,
+      action: "sent" as const,
+    }));
+    const entries: ActivityEntry[] = [
+      {
+        id: "1",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Pasta Trabalho",
+        at: Date.now(),
+        profile: null,
+        files,
+        filesOmitted: { sent: 420 },
+      },
+    ];
+
+    render(<Activity entries={entries} onClear={vi.fn().mockResolvedValue(undefined)} />);
+    expect(screen.getByText("500 enviados")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Sincronização concluída").closest("button")!);
+    expect(screen.queryByText("e mais 420 não listados")).not.toBeInTheDocument();
+    for (let i = 0; i < 9; i += 1) {
+      fireEvent.click(screen.getByRole("button", { name: /mostrar mais/ }));
+    }
+    expect(screen.getByText("arquivo-80.txt")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /mostrar mais/ })).not.toBeInTheDocument();
+    expect(screen.getByText("e mais 420 não listados")).toBeInTheDocument();
   });
 
   it("renders fallback UI when ErrorBoundary catches an error", () => {

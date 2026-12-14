@@ -5,7 +5,7 @@ use crate::rclone::Rclone;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
 };
@@ -538,6 +538,21 @@ impl AppState {
         profile: Option<&str>,
         files: Vec<FileChange>,
     ) {
+        self.push_activity_completa(kind, title, detail, profile, files, BTreeMap::new())
+            .await;
+    }
+
+    /// Como `push_activity_with_files`, com a contagem por ação das mudanças que
+    /// passaram do limite da lista (ver `monitor::texto::file_changes`).
+    pub async fn push_activity_completa(
+        &self,
+        kind: &str,
+        title: &str,
+        detail: &str,
+        profile: Option<&str>,
+        files: Vec<FileChange>,
+        files_omitted: BTreeMap<String, u32>,
+    ) {
         let entry = ActivityEntry {
             id: format!("{}-{:04}", now_ms(), rand_suffix()),
             kind: kind.to_string(),
@@ -546,6 +561,7 @@ impl AppState {
             at: now_ms(),
             profile: profile.map(str::to_string),
             files,
+            files_omitted,
         };
 
         // Gravar com a trava segura (arquivo pequeno, `std::fs` síncrono) garante

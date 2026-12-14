@@ -570,13 +570,20 @@ async fn concluir_rodada(
         };
         // Só faz sentido listar arquivos de uma execução que terminou bem;
         // numa falha a lista mostraria intenção, não resultado.
-        let files = if success {
+        let rodada = if success {
             file_changes(&log, &caminhos.0, &caminhos.1)
         } else {
-            Vec::new()
+            Default::default()
         };
         state
-            .push_activity_with_files(kind, title, &detail, Some(&record.profile_id), files)
+            .push_activity_completa(
+                kind,
+                title,
+                &detail,
+                Some(&record.profile_id),
+                rodada.files,
+                rodada.omitidos,
+            )
             .await;
     }
 

@@ -530,6 +530,7 @@ mod tests {
             at: 1_700_000_000_000,
             profile: None,
             files: Vec::new(),
+            files_omitted: Default::default(),
         };
 
         let texto = montar_relatorio(&ContextoRelatorio {
@@ -576,6 +577,7 @@ mod tests {
             at: 1_700_000_000_000,
             profile: None,
             files: Vec::new(),
+            files_omitted: Default::default(),
         };
         let texto = montar_relatorio(&ContextoRelatorio {
             versao_app: "1.0.0",

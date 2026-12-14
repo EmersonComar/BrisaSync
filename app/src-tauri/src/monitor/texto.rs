@@ -2,7 +2,17 @@
 //! moveu, a mensagem amigável e se a próxima rodada precisa de `--resync`. Sem
 //! estado: tudo aqui é texto entrando e texto saindo.
 
+use std::collections::{BTreeMap, HashSet};
+
 use crate::models::{FileChange, Snapshot};
+
+/// O que mudou numa rodada: as primeiras mudanças, com nome, e a contagem por
+/// ação das que passaram do limite.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct ArquivosDaRodada {
+    pub files: Vec<FileChange>,
+    pub omitidos: BTreeMap<String, u32>,
+}
 
 /// O rclone colore parte das mensagens com códigos ANSI; na interface isso
 /// aparecia como lixo (\u{1b}[31m) no meio do texto.
@@ -32,10 +42,13 @@ pub(super) fn clean_error(text: &str) -> String {
 /// - Path1     Queue copy to Path2        - /home/ana/Brisa/sub/tres.txt
 /// - Path2     Queue delete               - /home/ana/Brisa/sub/dois.txt
 /// ```
-pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> Vec<FileChange> {
-    /// Um log de sincronização de pasta enorme não deve virar um JSON gigante.
+pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> ArquivosDaRodada {
+    /// Um log de sincronização de pasta enorme não deve virar um JSON gigante:
+    /// só os primeiros nomes são guardados, mas todos entram na contagem, para a
+    /// tela não dizer "80 enviados" numa rodada que enviou 500.
     const LIMITE: usize = 80;
-    let mut changes: Vec<FileChange> = Vec::new();
+    let mut rodada = ArquivosDaRodada::default();
+    let mut vistos: HashSet<(String, &'static str)> = HashSet::new();
 
     for raw in log.lines() {
         let line = clean_error(raw);
@@ -69,15 +82,19 @@ pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> Vec<FileChan
         if name.is_empty() {
             continue;
         }
-        let change = FileChange {
-            name,
-            action: action.to_string(),
-        };
-        if changes.len() < LIMITE && !changes.contains(&change) {
-            changes.push(change);
+        if !vistos.insert((name.clone(), action)) {
+            continue;
+        }
+        if rodada.files.len() < LIMITE {
+            rodada.files.push(FileChange {
+                name,
+                action: action.to_string(),
+            });
+        } else {
+            *rodada.omitidos.entry(action.to_string()).or_insert(0) += 1;
         }
     }
-    changes
+    rodada
 }
 
 /// Caminhos da pasta local que o próprio rclone escreveu ou apagou na rodada.
@@ -460,7 +477,7 @@ mod tests {
 2026/10/29 22:29:45 INFO  : Path1 checking for diffs
 ";
         assert_eq!(
-            file_changes(log, "gdrive:Documentos", "/home/ana/Brisa"),
+            file_changes(log, "gdrive:Documentos", "/home/ana/Brisa").files,
             vec![
                 mudanca("sub/tres.txt", "received"),
                 mudanca("quatro.txt", "sent"),
@@ -475,9 +492,45 @@ mod tests {
         // Linha real do rclone: os códigos ANSI vêm no meio das palavras.
         let log = "2026/10/29 22:29:45 INFO  : - \u{1b}[34mPath2\u{1b}[0m    \u{1b}[35m\u{1b}[32mQueue copy to\u{1b}[0m Path1\u{1b}[0m       - \u{1b}[36m/tmp/bis-a/quatro.txt\u{1b}[0m";
         assert_eq!(
-            file_changes(log, "/tmp/bis-a", "/tmp/bis-b"),
+            file_changes(log, "/tmp/bis-a", "/tmp/bis-b").files,
             vec![mudanca("quatro.txt", "sent")]
         );
+    }
+
+    #[test]
+    fn historico_conta_o_que_passa_do_limite() {
+        let mut log = String::new();
+        for i in 0..100 {
+            log.push_str(&format!(
+                "2026/10/29 22:29:45 INFO  : - Path2     Queue copy to Path1        - gdrive:Docs/e{i}.txt\n"
+            ));
+        }
+        for i in 0..5 {
+            log.push_str(&format!(
+                "2026/10/29 22:29:45 INFO  : - Path1     Queue copy to Path2        - /home/ana/Brisa/r{i}.txt\n"
+            ));
+        }
+        // Linha repetida (o bisync às vezes registra a mesma fila duas vezes) não conta duas vezes.
+        log.push_str("2026/10/29 22:29:45 INFO  : - Path2     Queue copy to Path1        - gdrive:Docs/e99.txt\n");
+
+        let rodada = file_changes(&log, "gdrive:Docs", "/home/ana/Brisa");
+        assert_eq!(rodada.files.len(), 80);
+        assert!(rodada.files.iter().all(|f| f.action == "sent"));
+        let esperado: std::collections::BTreeMap<String, u32> =
+            [("received".to_string(), 5), ("sent".to_string(), 20)]
+                .into_iter()
+                .collect();
+        assert_eq!(rodada.omitidos, esperado);
+    }
+
+    #[test]
+    fn historico_pequeno_nao_tem_omitidos() {
+        let log =
+            "2026/10/29 22:29:45 INFO  : - Path2     Queue copy to Path1        - gdrive:Docs/a.txt
+2026/10/29 22:29:45 INFO  : - Path2     Queue copy to Path1        - gdrive:Docs/a.txt";
+        let rodada = file_changes(log, "gdrive:Docs", "/home/ana/Brisa");
+        assert_eq!(rodada.files, vec![mudanca("a.txt", "sent")]);
+        assert!(rodada.omitidos.is_empty());
     }
 
     #[test]

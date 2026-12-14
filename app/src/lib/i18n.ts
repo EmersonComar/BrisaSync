@@ -534,6 +534,7 @@ const EN: Record<string, string> = {
   "ocultar": "hide",
   "ver arquivos": "see files",
   "mostrar mais": "show more",
+  "e mais {n} não listados": "and {n} more not listed",
   "Pasta:": "Folder:",
   "Limpar a atividade?": "Clear the activity?",
   "Limpando…": "Clearing…",

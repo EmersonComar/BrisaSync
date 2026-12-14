@@ -351,7 +351,7 @@ export function Dashboard({
                         <div className="mini-title">{t(entry.title)}</div>
                         <div className="mini-detail">{t(entry.detail)}</div>
                         {entry.files && entry.files.length > 0 ? (
-                          <div className="mini-files">{resumoTexto(entry.files)}</div>
+                          <div className="mini-files">{resumoTexto(entry.files, entry.filesOmitted)}</div>
                         ) : null}
                       </div>
                       <div className="mini-time">{relativeTime(entry.at)}</div>
