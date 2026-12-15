@@ -14,6 +14,14 @@ export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = {
   versao: "1.2.0",
   candidatas: [
     {
+      versao: "1.2.0-rc.6",
+      data: "2026-12-14",
+      texto: {
+        pt: "Assistentes para conectar o Google Drive e o Dropbox com um projeto seu, e a Atividade lista mais arquivos de cada sincronização, com o total real.",
+        en: "Wizards to connect Google Drive and Dropbox with a project of your own, and Activity lists more files from each sync, with the real total.",
+      },
+    },
+    {
       versao: "1.2.0-rc.5",
       data: "2026-12-08",
       texto: {
