@@ -1,6 +1,6 @@
 # Roteiro de teste manual — BrisaSync 1.2.0-rc.6
 
-Substitui o roteiro da rc.5 (`roteiro-teste-manual-1.2.0-rc.5.md`) para o que mudou na rc.6: os assistentes de conexão do Google Drive e do Dropbox e a tela Atividade. Os blocos da rc.5 que não falharam lá continuam valendo e não se repetem aqui; o bloco 7 pede só uma passada rápida de regressão. Cada teste diz o que fazer e o resultado esperado. Marque `[x]` quando passar e anote em **Obs.** o que fugir do esperado.
+Substitui o roteiro da rc.5 (`roteiro-teste-manual-1.2.0-rc.5.md`) para o que mudou na rc.6: os assistentes de conexão do Google Drive e do Dropbox, a tela Atividade e o atalho do AppImage. Os blocos da rc.5 que não falharam lá continuam valendo e não se repetem aqui; o bloco 8 pede só uma passada rápida de regressão. Cada teste diz o que fazer e o resultado esperado. Marque `[x]` quando passar e anote em **Obs.** o que fugir do esperado.
 
 **Testador:** ______  **Data:** ______
 **Sistema:** ☐ Windows ☐ Linux .deb ☐ Linux .rpm ☐ Arch .pkg.tar.zst ☐ AppImage ☐ Flatpak
@@ -8,9 +8,9 @@ Substitui o roteiro da rc.5 (`roteiro-teste-manual-1.2.0-rc.5.md`) para o que mu
 
 ## Preparação (uma vez)
 
-- [ ] Em cada formato em que for testar a atualização (bloco 1), instalar **antes** a 1.2.0-rc.5 e deixar a pasta de teste sincronizada nela. Nos outros, instalar a 1.2.0-rc.6 direto da [página da versão](https://github.com/fabio-agreles/BrisaSync/releases/tag/v1.2.0-rc.6) ou do site (bloco 6).
+- [ ] Em cada formato em que for testar a atualização (bloco 1), instalar **antes** a 1.2.0-rc.5 e deixar a pasta de teste sincronizada nela. Nos outros, instalar a 1.2.0-rc.6 direto da [página da versão](https://github.com/fabio-agreles/BrisaSync/releases/tag/v1.2.0-rc.6) ou do site (bloco 7).
 - [ ] Usar **contas de teste**: duas contas Google (uma para o projeto pessoal e outra para conferir o bloqueio do 2.4) e, se houver, uma conta Dropbox. Pasta descartável: `~/BrisaTeste` ligada a `BrisaTeste` na nuvem.
-- [ ] A rc.6 publicada hoje é um segundo build da rc.6. Quem instalou o primeiro (publicado em 14/12 à tarde) não recebe este pelo atualizador, porque o número da versão é o mesmo: reinstale pelo pacote.
+- [ ] A rc.6 foi refeita em 15/12. Quem instalou um build anterior dela não recebe o novo pelo atualizador, porque o número da versão é o mesmo: reinstale pelo pacote.
 
 ---
 
@@ -101,16 +101,40 @@ Em **Conectar conta**, escolha **Dropbox**.
 - [ ] **4.7 Temas.** Repita o 4.1 nos temas claro e escuro.
   Esperado: botão, contorno de foco e "e mais N não listados" legíveis nos dois.
   Obs.:
+- [ ] **4.8 Filtro por conta.** Com duas contas conectadas, abra o seletor ao lado da busca.
+  Esperado: aparecem **Todas as contas** e o nome de cada conta. Em **Todas as contas**, cada registro mostra o nome da conta ao lado do título. Escolhendo uma conta, só ficam os registros das pastas dela (e o "Conta conectada" dela), e os números de **Envios**, **Downloads**, **Conflitos** e **Erros** passam a ser só dessa conta. Com uma conta só, o seletor não aparece.
+  Obs.:
+- [ ] **4.9 Envios e Downloads.** Depois do 4.1, clique em **Envios**; depois baixe um arquivo novo pela web e clique em **Downloads**.
+  Esperado: **Envios** conta e mostra a sincronização dos 20 arquivos; **Downloads** mostra a que baixou o arquivo. Antes da rc.6 os dois ficavam em 0.
+  Obs.:
+- [ ] **4.10 Pausar no meio de um envio.** Ponha umas centenas de arquivos (ou alguns grandes) em `~/BrisaTeste` e, com a Visão geral mostrando "Sincronizando agora", clique em **Pausar tudo**. Espere uns segundos e clique em **Retomar**.
+  Esperado: quando a rodada seguinte termina, a Atividade tem um registro "Sincronização concluída" com todos os arquivos enviados, inclusive os que já tinham subido antes da pausa. Nada some do histórico.
+  Obs.:
+- [ ] **4.11 Nomes dos arquivos.** Abra um registro de uma conta Google conectada com projeto próprio.
+  Esperado: os nomes aparecem como `pasta/arquivo.txt`, sem `Conta{xxxx}:/` na frente.
+  Obs.:
 
-## 5. Pacote `.deb` (sem mudança na rc.6)
+## 5. AppImage: ícone e atalho (novo na rc.6)
 
-- [ ] **5.1 Distro nova.** Num Ubuntu 24.04+, Mint 22 ou Debian 13, instale com `sudo apt install ./BrisaSync_1.2.0-rc.6_amd64.deb`.
+- [ ] **5.1 Atalho criado.** Numa sessão Wayland (KDE ou GNOME), sem o `.deb`, o `.rpm` ou o pacote do Arch instalados, abra o AppImage da rc.6.
+  Esperado: a janela mostra o ícone do BrisaSync (não o "W" genérico) na barra de título, na barra de tarefas e no Alt+Tab, e o BrisaSync aparece no menu de aplicativos. Existe `~/.local/share/applications/BrisaSync.desktop` apontando para o AppImage.
+  Obs.:
+- [ ] **5.2 AppImage movido.** Feche o app, mova o AppImage para outra pasta e abra de novo por lá. Depois abra pelo menu de aplicativos.
+  Esperado: o atalho do menu abre o AppImage no lugar novo.
+  Obs.:
+- [ ] **5.3 Com pacote instalado.** Numa máquina com o `.deb`, o `.rpm` ou o pacote do Arch instalado, abra o AppImage.
+  Esperado: nenhum atalho novo em `~/.local/share/applications`; o do pacote continua no menu.
+  Obs.:
+
+## 6. Pacote `.deb` (sem mudança na rc.6)
+
+- [ ] **6.1 Distro nova.** Num Ubuntu 24.04+, Mint 22 ou Debian 13, instale com `sudo apt install ./BrisaSync_1.2.0-rc.6_amd64.deb`.
   Esperado conhecido: o apt recusa por `libappindicator3-1`, como nas versões anteriores. Anote o sistema e a mensagem: é o ponto em aberto para a 1.2.0.
   Obs.:
 
-## 6. Site
+## 7. Site
 
-- [ ] **6.1 Links da rc.6.** Em [brisasync.com.br](https://brisasync.com.br/), seção de download, clique em **Baixar** em cada pacote e confira que o arquivo vem de `…/releases/download/v1.2.0-rc.6/`:
+- [ ] **7.1 Links da rc.6.** Em [brisasync.com.br](https://brisasync.com.br/), seção de download, clique em **Baixar** em cada pacote e confira que o arquivo vem de `…/releases/download/v1.2.0-rc.6/`:
   - Windows: `BrisaSync_1.2.0-rc.6_x64-setup.exe`
   - `.deb`: `BrisaSync_1.2.0-rc.6_amd64.deb`
   - `.rpm`: `BrisaSync-1.2.0-0.rc.6.x86_64.rpm`
@@ -120,21 +144,21 @@ Em **Conectar conta**, escolha **Dropbox**.
 
   Esperado: nenhum 404, e o comando copiado de cada pacote cita o mesmo arquivo. **Novidades da 1.2.0-rc.6** mostra os cartões do Google Drive, do Dropbox e da Atividade, e o histórico de versões começa pela rc.6. Se o site ainda mostrar a rc.5, a publicação do site está pendente.
   Obs.:
-- [ ] **6.2 Guia do Google no site.** Abra [Como usar sua própria chave do Google](https://brisasync.com.br/guia-oauth.html) e siga o caminho da **Conexão pessoal** junto com o assistente do app (bloco 2).
+- [ ] **7.2 Guia do Google no site.** Abra [Como usar sua própria chave do Google](https://brisasync.com.br/guia-oauth.html) e siga o caminho da **Conexão pessoal** junto com o assistente do app (bloco 2).
   Esperado: os passos e os nomes dos botões batem com o assistente e com o Console do Google, os links abrem as páginas certas e a conta conecta. A Ajuda e o aviso do Google na página inicial dizem que o Drive usa um projeto próprio. Repita em inglês.
   Obs.:
 
-## 7. Regressão rápida
+## 8. Regressão rápida
 
-- [ ] **7.1 Ida e volta.** Crie, edite e apague um arquivo no computador e outro na web.
+- [ ] **8.1 Ida e volta.** Crie, edite e apague um arquivo no computador e outro na web.
   Esperado: tudo chega ao outro lado na próxima rodada.
   Obs.:
-- [ ] **7.2 Trava de pasta vazia.** Esvazie `BrisaTeste` **na web** e sincronize.
+- [ ] **8.2 Trava de pasta vazia.** Esvazie `BrisaTeste` **na web** e sincronize.
   Esperado: a sincronização é **barrada** e nada é apagado no computador. Depois restaure o conteúdo na web.
   Obs.:
-- [ ] **7.3 Ressincronizar só com confirmação** (bloco 11 da rc.5): repita o 11.1.
+- [ ] **8.3 Ressincronizar só com confirmação** (bloco 11 da rc.5): repita o 11.1.
   Obs.:
-- [ ] **7.4 Bandeja.** O ícone da bandeja aparece e o menu funciona, como na rc.5.
+- [ ] **8.4 Bandeja.** O ícone da bandeja aparece e o menu funciona, como na rc.5.
   Obs.:
 
 ---
@@ -144,7 +168,9 @@ Em **Conectar conta**, escolha **Dropbox**.
 Cobertos só pelos testes automáticos que passaram no CI:
 
 - **Contagem além de 80 arquivos:** total por ação, linhas repetidas do log contadas uma vez e registros antigos sem a contagem (`monitor/texto.rs`, `src/__tests__/files.test.ts`).
-- **Atividade:** "mostrar mais" fora do botão da linha, `aria-controls`, busca no texto traduzido (`src/__tests__/views.smoke.test.tsx`).
+- **Atividade:** "mostrar mais" fora do botão da linha, `aria-controls`, busca no texto traduzido, filtro por conta e contagens de Envios e Downloads (`src/__tests__/views.smoke.test.tsx`).
+- **Rodada parada ou perdida:** soma da fila da rodada descartada à seguinte, limite de nomes e conclusão descartada uma vez só (`src-tauri/src/state.rs`); nomes sem o sufixo `{xxxx}` do remote (`monitor/texto.rs`).
+- **Atalho do AppImage:** criação, atualização ao mover, atalho alheio intocado, pacote instalado e caminhos com caracteres especiais (`src-tauri/src/appimage.rs`).
 - **Assistentes:** leitura e validação do JSON de credenciais do Google (`src/__tests__/drive-wizard.test.ts`) e envio do par do assistente na conexão (`src/__tests__/conectar-conta.test.tsx`).
 - **Site:** nomes dos arquivos e versões do rpm e do Arch (`site/src/lib/release.test.ts`).
 

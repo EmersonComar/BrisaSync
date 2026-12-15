@@ -2,7 +2,7 @@
 
 Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui.
 
-## 1.2.0-rc.6 — 2026-12-14
+## 1.2.0-rc.6 — 2026-12-15
 
 Sexta versão candidata (Release Candidate): assistentes para conectar o Google Drive e o Dropbox com um projeto próprio e melhorias na tela Atividade, com a primeira contribuição externa.
 
@@ -13,6 +13,10 @@ Sexta versão candidata (Release Candidate): assistentes para conectar o Google 
 - Na tela Atividade e na Visão geral, as contagens mostram o total real de arquivos da sincronização, mesmo quando passa de 80. Os nomes que não cabem no histórico aparecem como "e mais N não listados".
 - Na tela Atividade, só o cabeçalho de cada registro abre e fecha os detalhes: dá para selecionar e copiar os nomes dos arquivos sem fechar a linha, e o teclado e o leitor de tela chegam ao botão Mostrar mais.
 - A busca da Atividade encontra os registros pelo texto que aparece na tela, também com o app em inglês.
+- Na tela Atividade, um seletor ao lado da busca mostra a atividade de uma conta só, e com todas as contas cada registro traz o nome da conta. Envios e Downloads passam a contar as sincronizações que enviaram ou baixaram arquivos.
+- Uma sincronização interrompida pelo app (pausa, pasta editada, atualização) ou pelo motor de sincronização não some mais da Atividade: os arquivos que ela já tinha enviado ou baixado entram no registro da rodada seguinte.
+- Na Atividade, os nomes dos arquivos aparecem sem o nome interno da conta na frente.
+- No AppImage, o BrisaSync cria o próprio atalho no menu de aplicativos, e a janela mostra o ícone do BrisaSync no Wayland em vez do ícone genérico.
 
 ## 1.2.0-rc.5 — 2026-12-08
 
