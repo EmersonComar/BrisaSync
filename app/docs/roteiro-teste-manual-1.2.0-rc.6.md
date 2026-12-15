@@ -120,8 +120,8 @@ Em **Conectar conta**, escolha **Dropbox**.
 
   Esperado: nenhum 404, e o comando copiado de cada pacote cita o mesmo arquivo. **Novidades da 1.2.0-rc.6** mostra os cartões do Google Drive, do Dropbox e da Atividade, e o histórico de versões começa pela rc.6. Se o site ainda mostrar a rc.5, a publicação do site está pendente.
   Obs.:
-- [ ] **6.2 Guia do Google no site.** Abra o guia de chave própria do Google.
-  Esperado conhecido: ele ainda manda colar as credenciais em Ajustes → Avançado, enquanto a rc.6 pede no assistente de conexão. Anote se isso confundir.
+- [ ] **6.2 Guia do Google no site.** Abra [Como usar sua própria chave do Google](https://brisasync.com.br/guia-oauth.html) e siga o caminho da **Conexão pessoal** junto com o assistente do app (bloco 2).
+  Esperado: os passos e os nomes dos botões batem com o assistente e com o Console do Google, os links abrem as páginas certas e a conta conecta. A Ajuda e o aviso do Google na página inicial dizem que o Drive usa um projeto próprio. Repita em inglês.
   Obs.:
 
 ## 7. Regressão rápida
