@@ -42,11 +42,12 @@ pub(super) fn clean_error(text: &str) -> String {
 /// - Path1     Queue copy to Path2        - /home/ana/Brisa/sub/tres.txt
 /// - Path2     Queue delete               - /home/ana/Brisa/sub/dois.txt
 /// ```
+/// Um log de sincronização de pasta enorme não deve virar um JSON gigante: só
+/// os primeiros nomes são guardados, mas todos entram na contagem, para a tela
+/// não dizer "80 enviados" numa rodada que enviou 500.
+pub(super) const LIMITE_DE_NOMES: usize = 80;
+
 pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> ArquivosDaRodada {
-    /// Um log de sincronização de pasta enorme não deve virar um JSON gigante:
-    /// só os primeiros nomes são guardados, mas todos entram na contagem, para a
-    /// tela não dizer "80 enviados" numa rodada que enviou 500.
-    const LIMITE: usize = 80;
     let mut rodada = ArquivosDaRodada::default();
     let mut vistos: HashSet<(String, &'static str)> = HashSet::new();
 
@@ -85,7 +86,7 @@ pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> ArquivosDaRo
         if !vistos.insert((name.clone(), action)) {
             continue;
         }
-        if rodada.files.len() < LIMITE {
+        if rodada.files.len() < LIMITE_DE_NOMES {
             rodada.files.push(FileChange {
                 name,
                 action: action.to_string(),
@@ -130,7 +131,8 @@ pub(crate) fn escritas_locais(log: &str) -> Option<Vec<String>> {
 
 /// `/home/ana/Brisa/sub/tres.txt` + `/home/ana/Brisa` → `sub/tres.txt`
 pub(super) fn relativo(caminho: &str, base: &str) -> String {
-    let caminho = caminho.trim();
+    let caminho = sem_sufixo_do_remote(caminho.trim());
+    let caminho = caminho.as_str();
     let base = base.trim_end_matches('/');
     if base.is_empty() {
         return caminho.to_string();
@@ -152,6 +154,21 @@ pub(super) fn relativo(caminho: &str, base: &str) -> String {
             let depois = depois.trim_start_matches('/');
             if let Some(resto) = depois.strip_prefix(base) {
                 return resto.trim_start_matches('/').to_string();
+            }
+        }
+    }
+    caminho.to_string()
+}
+
+/// O rclone acrescenta ao nome do remote um sufixo `{xxxxx}` quando a conta é
+/// usada com parâmetros que mudam a configuração dela (`Teste1{SB8n-}:pasta`).
+/// Sem tirá-lo, o caminho não começa com o do perfil (`Teste1:`) e a atividade
+/// mostrava o nome interno inteiro em vez do caminho do arquivo.
+fn sem_sufixo_do_remote(caminho: &str) -> String {
+    if let Some((remote, resto)) = caminho.split_once(':') {
+        if let Some(inicio) = remote.find('{') {
+            if remote.ends_with('}') && !remote.contains('/') && !remote.contains('\\') {
+                return format!("{}:{resto}", &remote[..inicio]);
             }
         }
     }
@@ -531,6 +548,29 @@ mod tests {
         let rodada = file_changes(log, "gdrive:Docs", "/home/ana/Brisa");
         assert_eq!(rodada.files, vec![mudanca("a.txt", "sent")]);
         assert!(rodada.omitidos.is_empty());
+    }
+
+    #[test]
+    fn caminho_ignora_o_sufixo_do_remote() {
+        // Linha real (11/12): conta do Google com cliente próprio.
+        assert_eq!(
+            relativo("Teste1{SB8n-}:/My Photos/brisa.png", "Teste1:"),
+            "My Photos/brisa.png"
+        );
+        assert_eq!(
+            relativo("Teste1{SB8n-}:Documentos/a.txt", "Teste1:Documentos"),
+            "a.txt"
+        );
+        // Chaves no nome de um arquivo local não são sufixo de remote.
+        assert_eq!(
+            relativo("/home/ana/Brisa/{x}/a.txt", "/home/ana/Brisa"),
+            "{x}/a.txt"
+        );
+        let log = "2026/12/11 22:49:09 INFO  : - Path2     Queue copy to Path1        - Teste1{SB8n-}:/My Photos/brisa.png";
+        assert_eq!(
+            file_changes(log, "Teste1:", "/home/ana/Brisa").files,
+            vec![mudanca("My Photos/brisa.png", "sent")]
+        );
     }
 
     #[test]

@@ -653,7 +653,7 @@ pub(crate) async fn parar_tarefa_em(
     state.pedir_parada(job_id, geracao).await;
     // Tarefa de um daemon que já morreu: ela morreu com ele.
     if geracao != state.rclone.geracao() {
-        state.mark_job_done(job_id, geracao).await;
+        concluir_parada(state, job_id, geracao, None).await;
         return true;
     }
     let parou = match state
@@ -680,9 +680,46 @@ pub(crate) async fn parar_tarefa_em(
         }
     };
     if parou {
-        state.mark_job_done(job_id, geracao).await;
+        // A tarefa terminou: o `job/status` dela ainda guarda o log por um
+        // minuto, e é por ele que se sabe o que ela chegou a mover.
+        let log = log_da_tarefa(state, job_id, geracao).await;
+        concluir_parada(state, job_id, geracao, log).await;
     }
     parou
+}
+
+/// Dá por encerrada a tarefa parada e, se foi esta chamada que a encerrou,
+/// guarda o que ela tinha na fila para a próxima rodada da pasta registrar
+/// (ver `monitor::registrar_rodada_descartada`).
+async fn concluir_parada(state: &AppState, job_id: u64, geracao: u64, log: Option<String>) {
+    let record = state.registro_do_job(job_id, geracao).await;
+    if state.mark_job_done(job_id, geracao).await == crate::state::Conclusao::Descartada {
+        if let Some(record) = record {
+            crate::monitor::registrar_rodada_descartada(state, &record, log.as_deref()).await;
+        }
+    }
+}
+
+/// O log (`output.output`) de uma tarefa já terminada do daemon atual.
+async fn log_da_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<String> {
+    if geracao != state.rclone.geracao() || !state.rclone.is_running().await {
+        return None;
+    }
+    let status = state
+        .rclone
+        .call_na_geracao(
+            geracao,
+            "job/status",
+            json!({ "jobid": job_id }),
+            Duration::from_secs(5),
+        )
+        .await
+        .ok()?;
+    status
+        .get("output")
+        .and_then(|output| output.get("output"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
 }
 
 /// A tarefa já terminou? Só conta o que prova o fim: o daemon dela não existe
@@ -1924,6 +1961,9 @@ async fn limpar_travas_se_nada_roda(state: &AppState, profile_id: &str) {
     }
     let removidas = limpar_travas_do_bisync(state).await;
     if removidas > 0 {
+        // A rodada interrompida pode ter copiado arquivos que a próxima vai
+        // encontrar prontos: ela entra na atividade mesmo sem mudanças.
+        state.guardar_rodada_perdida(profile_id, crate::state::RodadaPerdida::default());
         state
             .push_activity(
                 "info",
@@ -3357,7 +3397,10 @@ mod tests {
         assert_eq!(state.running_job_ids().await, vec![3]);
         assert_eq!(state.paradas_pendentes().await, vec![(3, 0)]);
         // Quando o monitor vê o fim, o resultado não vale para a pasta.
-        assert!(!state.concluir_job(3, 0, None).await);
+        assert_ne!(
+            state.concluir_job_detalhado(3, 0, None).await,
+            crate::state::Conclusao::Aplicar
+        );
         assert!(state.running_job_ids().await.is_empty());
         assert!(state.paradas_pendentes().await.is_empty());
         let _ = std::fs::remove_dir_all(&dir);

@@ -3,7 +3,7 @@ use crate::{
     error::AppError,
     models::now_ms,
     models::Profile,
-    state::{AppState, JobRecord},
+    state::{AppState, Conclusao, JobRecord, RodadaPerdida},
     tray::Estado,
 };
 use serde_json::{json, Value};
@@ -85,13 +85,19 @@ async fn tick(app: &AppHandle) {
         if !resultado.finished {
             continue;
         }
-        // Se a tarefa foi parada enquanto o monitor a lia (pasta editada ou
-        // desativada), o resultado é da configuração antiga: descarta.
-        if !state
-            .concluir_job(job_id, record.geracao, escritas_locais(&resultado.log))
+        // Se a tarefa foi parada enquanto o monitor a lia (pausa, pasta
+        // editada ou desativada, atualização), o resultado é da configuração
+        // antiga: não se aplica à pasta, mas o que ela moveu é registrado.
+        match state
+            .concluir_job_detalhado(job_id, record.geracao, escritas_locais(&resultado.log))
             .await
         {
-            continue;
+            Conclusao::Aplicar => {}
+            Conclusao::Descartada => {
+                registrar_rodada_descartada(&state, &record, Some(&resultado.log)).await;
+                continue;
+            }
+            Conclusao::Nada => continue,
         }
         concluir_rodada(app, &state, &record, resultado, notify_enabled, auto_retry).await;
         concluidas += 1;
@@ -303,10 +309,41 @@ async fn reconciliar_jobs_orfaos(app: &AppHandle, state: &AppState, ate: u64) {
     let _ = app.emit("sync://snapshot", snapshot(state).await);
 }
 
+/// Rodada que o app parou (pausa, pasta editada, atualização) ou perdeu (motor
+/// caído), sem aplicar o resultado à pasta. O que ela já copiou ou apagou
+/// aconteceu: sem guardar os arquivos da fila dela, a rodada seguinte
+/// encontra os dois lados iguais ("No changes found") e o movimento some da
+/// atividade. Guarda a fila (ou nada, sem log) para a próxima rodada da pasta
+/// registrar, que confere o que de fato ficou feito.
+pub(crate) async fn registrar_rodada_descartada(
+    state: &AppState,
+    record: &JobRecord,
+    log: Option<&str>,
+) {
+    let fila = log
+        .filter(|log| !log.trim().is_empty())
+        .map(|log| file_changes(log, &record.alvo.0, &record.alvo.1));
+    match fila {
+        // Leu o log e a fila estava vazia: a rodada parou antes de mover algo.
+        Some(fila) if fila.files.is_empty() => {}
+        Some(fila) => state.guardar_rodada_perdida(
+            &record.profile_id,
+            RodadaPerdida {
+                files: fila.files,
+                omitidos: fila.omitidos,
+            },
+        ),
+        // Sem log: não dá para saber o que ela moveu; a próxima rodada conta.
+        None => state.guardar_rodada_perdida(&record.profile_id, RodadaPerdida::default()),
+    }
+}
+
 /// O que acontece com a pasta de uma tarefa órfã (daemon trocado ou caído):
 /// grava o erro nela e registra na atividade. Quem chama já a deu como
 /// concluída (ou a tirou do mapa).
 pub(crate) async fn desfecho_de_orfao(state: &AppState, record: &JobRecord) {
+    // O que ela moveu antes de o motor cair só aparece na próxima rodada.
+    registrar_rodada_descartada(state, record, None).await;
     // O app já tinha pedido a parada: o daemon ter caído só a confirma.
     if record.parada_pedida {
         return;
@@ -551,10 +588,15 @@ async fn concluir_rodada(
 
     let detail = detalhe_da_rodada(record, success, &error);
 
+    // A rodada anterior desta pasta terminou sem registro (parada no meio,
+    // motor caído): o que ela copiou entra agora, somado ao desta.
+    let perdida = state.tirar_rodada_perdida(&record.profile_id);
+
     // Verificação automática que não moveu nada não polui a atividade nem
     // dispara notificação — o cartão da pasta e “última verificação” já
-    // mostram que o app está acordado.
-    let silencioso = success && !record.manual && !moved;
+    // mostram que o app está acordado. Depois de uma rodada perdida, registra
+    // sempre: ela pode ter feito o trabalho que esta encontrou pronto.
+    let silencioso = success && !record.manual && !moved && perdida.is_none();
 
     if !silencioso {
         let (kind, title) = if success {
@@ -571,9 +613,21 @@ async fn concluir_rodada(
         // Só faz sentido listar arquivos de uma execução que terminou bem;
         // numa falha a lista mostraria intenção, não resultado.
         let rodada = if success {
-            file_changes(&log, &caminhos.0, &caminhos.1)
+            let mut total = perdida.unwrap_or_default();
+            let desta = file_changes(&log, &caminhos.0, &caminhos.1);
+            total.somar(RodadaPerdida {
+                files: desta.files,
+                omitidos: desta.omitidos,
+            });
+            total.limitar(LIMITE_DE_NOMES);
+            total
         } else {
-            Default::default()
+            // Numa falha a lista mostraria intenção, não resultado; a rodada
+            // perdida espera a próxima que terminar bem.
+            if let Some(perdida) = perdida {
+                state.guardar_rodada_perdida(&record.profile_id, perdida);
+            }
+            RodadaPerdida::default()
         };
         state
             .push_activity_completa(

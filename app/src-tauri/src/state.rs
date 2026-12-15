@@ -121,6 +121,58 @@ pub struct AppState {
     /// novo para o anterior; fica fora de `jobs`, então nunca conta como
     /// sincronização.
     pub tamanho_em_curso: Mutex<Option<(u64, u64)>>,
+    /// Pastas cuja rodada anterior terminou sem que o app registrasse o que
+    /// ela fez (parada no meio por pausa, edição ou atualização; motor caído;
+    /// trava de execução interrompida), com os arquivos que ela tinha na fila
+    /// (vazio quando não deu para ler o log). Sem isto, a rodada seguinte
+    /// encontra os dois lados iguais ("No changes found") e o que a rodada
+    /// perdida copiou some da atividade. A próxima rodada da pasta entra na
+    /// atividade mesmo sem mudanças, somando estes arquivos aos dela.
+    pub rodadas_perdidas: std::sync::Mutex<HashMap<String, RodadaPerdida>>,
+}
+
+/// Arquivos de uma rodada que o app não registrou (ver `AppState::rodadas_perdidas`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RodadaPerdida {
+    pub files: Vec<FileChange>,
+    /// Contagem por ação além dos nomes guardados.
+    pub omitidos: BTreeMap<String, u32>,
+}
+
+impl RodadaPerdida {
+    /// Junta outra rodada a esta, sem repetir arquivo.
+    pub fn somar(&mut self, outra: RodadaPerdida) {
+        for file in outra.files {
+            if !self.files.contains(&file) {
+                self.files.push(file);
+            }
+        }
+        for (acao, quantos) in outra.omitidos {
+            *self.omitidos.entry(acao).or_insert(0) += quantos;
+        }
+    }
+
+    /// Guarda só os primeiros `maximo` nomes; os outros entram na contagem.
+    pub fn limitar(&mut self, maximo: usize) {
+        if self.files.len() <= maximo {
+            return;
+        }
+        for file in self.files.split_off(maximo) {
+            *self.omitidos.entry(file.action).or_insert(0) += 1;
+        }
+    }
+}
+
+/// Como terminou o registro de uma tarefa (ver `AppState::concluir_job_detalhado`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conclusao {
+    /// Esta chamada concluiu a tarefa e o resultado vale para a pasta.
+    Aplicar,
+    /// Esta chamada concluiu a tarefa, mas o app tinha pedido a parada: o
+    /// resultado não se aplica à pasta (só ao registro do que ela moveu).
+    Descartada,
+    /// Já estava concluída, ou a id é de outra geração.
+    Nada,
 }
 
 impl AppState {
@@ -188,7 +240,36 @@ impl AppState {
             transferencias: AtomicUsize::new(0),
             saindo: AtomicBool::new(false),
             admissao: Mutex::new(()),
+            rodadas_perdidas: std::sync::Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Guarda (somando às já guardadas) uma rodada que o app não registrou.
+    pub fn guardar_rodada_perdida(&self, profile_id: &str, rodada: RodadaPerdida) {
+        if let Ok(mut perdidas) = self.rodadas_perdidas.lock() {
+            perdidas
+                .entry(profile_id.to_string())
+                .or_default()
+                .somar(rodada);
+        }
+    }
+
+    /// Tira a rodada perdida guardada para a pasta, se houver.
+    pub fn tirar_rodada_perdida(&self, profile_id: &str) -> Option<RodadaPerdida> {
+        self.rodadas_perdidas
+            .lock()
+            .ok()
+            .and_then(|mut perdidas| perdidas.remove(profile_id))
+    }
+
+    /// Cópia do registro de uma tarefa `(id, geração)`, se ainda existir.
+    pub async fn registro_do_job(&self, job_id: u64, geracao: u64) -> Option<JobRecord> {
+        self.jobs
+            .lock()
+            .await
+            .get(&job_id)
+            .filter(|record| record.geracao == geracao)
+            .cloned()
     }
 
     /// Incrementa e devolve o número da tentativa atual do perfil.
@@ -282,8 +363,8 @@ impl AppState {
         pastas
     }
 
-    pub async fn mark_job_done(&self, job_id: u64, geracao: u64) {
-        self.concluir_job(job_id, geracao, None).await;
+    pub async fn mark_job_done(&self, job_id: u64, geracao: u64) -> Conclusao {
+        self.concluir_job_detalhado(job_id, geracao, None).await
     }
 
     /// Conclui a tarefa `(id, geração)` e diz se foi esta chamada que a
@@ -301,28 +382,33 @@ impl AppState {
     /// Marca a tarefa como concluída junto com o que ela escreveu na pasta
     /// local, de uma vez: quem vê `done` já encontra as escritas.
     ///
-    /// Devolve `true` só se esta chamada foi quem concluiu a tarefa. `false`
-    /// quer dizer que ela já estava concluída (parada por `stop_profile_jobs`
-    /// porque a pasta foi editada ou desativada) ou que sumiu: o resultado
-    /// não vale mais e quem chamou não deve aplicá-lo.
+    /// `Aplicar`: esta chamada concluiu a tarefa e o resultado vale para a
+    /// pasta. `Descartada`: esta chamada a concluiu, mas o app tinha pedido a
+    /// parada (pausa, pasta editada ou desativada, atualização): o resultado
+    /// não se aplica, mas o que ela moveu ainda é registrado. `Nada`: ela já
+    /// estava concluída ou sumiu, e quem chamou não deve fazer nada.
     ///
     /// Só a tarefa da `geracao` informada: o id pode ter sido reaproveitado por
     /// uma tarefa de um daemon novo, que não pode ser concluída por engano.
-    pub async fn concluir_job(
+    pub async fn concluir_job_detalhado(
         &self,
         job_id: u64,
         geracao: u64,
         escritas_locais: Option<Vec<String>>,
-    ) -> bool {
+    ) -> Conclusao {
         match self.jobs.lock().await.get_mut(&job_id) {
             Some(record) if !record.done && record.geracao == geracao => {
                 record.done = true;
                 record.escritas_locais = escritas_locais;
                 // Terminou depois de um pedido de parada: o resultado é de uma
                 // rodada que o app já desistiu de aplicar.
-                !record.parada_pedida
+                if record.parada_pedida {
+                    Conclusao::Descartada
+                } else {
+                    Conclusao::Aplicar
+                }
             }
-            _ => false,
+            _ => Conclusao::Nada,
         }
     }
 
@@ -869,9 +955,104 @@ impl Drop for Transferencia<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{read_json, write_json, AppState, JobRecord};
-    use crate::models::{ActivityEntry, Settings};
+    use super::{read_json, write_json, AppState, Conclusao, JobRecord, RodadaPerdida};
+    use crate::models::{ActivityEntry, FileChange, Settings};
     use std::path::PathBuf;
+
+    fn arquivo(nome: &str, action: &str) -> FileChange {
+        FileChange {
+            name: nome.to_string(),
+            action: action.to_string(),
+        }
+    }
+
+    #[test]
+    fn rodada_perdida_soma_sem_repetir_e_limita_os_nomes() {
+        let mut total = RodadaPerdida {
+            files: vec![arquivo("a.txt", "sent"), arquivo("b.txt", "sent")],
+            omitidos: [("sent".to_string(), 3)].into_iter().collect(),
+        };
+        total.somar(RodadaPerdida {
+            files: vec![arquivo("b.txt", "sent"), arquivo("c.txt", "received")],
+            omitidos: [("sent".to_string(), 2), ("received".to_string(), 1)]
+                .into_iter()
+                .collect(),
+        });
+        assert_eq!(
+            total.files,
+            vec![
+                arquivo("a.txt", "sent"),
+                arquivo("b.txt", "sent"),
+                arquivo("c.txt", "received")
+            ]
+        );
+        assert_eq!(total.omitidos["sent"], 5);
+        total.limitar(1);
+        assert_eq!(total.files, vec![arquivo("a.txt", "sent")]);
+        assert_eq!(total.omitidos["sent"], 6);
+        assert_eq!(total.omitidos["received"], 2);
+    }
+
+    #[tokio::test]
+    async fn rodada_perdida_fica_guardada_ate_a_proxima_da_pasta() {
+        let dir = pasta_temporaria("rodada-perdida");
+        let state = AppState::load(dir.clone());
+        assert_eq!(state.tirar_rodada_perdida("p1"), None);
+        state.guardar_rodada_perdida(
+            "p1",
+            RodadaPerdida {
+                files: vec![arquivo("a.txt", "sent")],
+                ..Default::default()
+            },
+        );
+        // Sem log (motor caído): guarda vazia, mas soma à que já havia.
+        state.guardar_rodada_perdida("p1", RodadaPerdida::default());
+        assert_eq!(state.tirar_rodada_perdida("p2"), None);
+        assert_eq!(
+            state.tirar_rodada_perdida("p1").map(|r| r.files),
+            Some(vec![arquivo("a.txt", "sent")])
+        );
+        assert_eq!(state.tirar_rodada_perdida("p1"), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn tarefa_parada_conclui_como_descartada_uma_vez_so() {
+        let dir = pasta_temporaria("descartada");
+        let state = AppState::load(dir.clone());
+        let registro = JobRecord {
+            profile_id: "p".to_string(),
+            profile_name: "p".to_string(),
+            started_at: 0,
+            resync: false,
+            done: false,
+            misses: 0,
+            manual: false,
+            filtros: String::new(),
+            escritas_locais: None,
+            parada_pedida: false,
+            geracao: 0,
+            alvo: ("c:".to_string(), "/x".to_string()),
+        };
+        state.jobs.lock().await.insert(1, registro.clone());
+        state.jobs.lock().await.insert(2, registro);
+        state.pedir_parada(1, 0).await;
+        assert_eq!(
+            state.registro_do_job(1, 0).await.map(|r| r.parada_pedida),
+            Some(true)
+        );
+        assert_eq!(
+            state.registro_do_job(1, 9).await.map(|r| r.profile_id),
+            None
+        );
+        assert_eq!(state.mark_job_done(1, 0).await, Conclusao::Descartada);
+        assert_eq!(state.mark_job_done(1, 0).await, Conclusao::Nada);
+        assert_eq!(
+            state.concluir_job_detalhado(2, 0, None).await,
+            Conclusao::Aplicar
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[tokio::test]
     async fn pastas_em_andamento_juntam_preparo_e_jobs_ativos() {
@@ -996,16 +1177,30 @@ mod tests {
 
         // Parada (como `stop_profile_jobs` faz): o resultado tardio é ignorado.
         state.mark_job_done(1, 0).await;
-        assert!(!state.concluir_job(1, 0, Some(vec!["x".into()])).await);
+        assert_ne!(
+            state
+                .concluir_job_detalhado(1, 0, Some(vec!["x".into()]))
+                .await,
+            Conclusao::Aplicar
+        );
         assert_eq!(state.jobs.lock().await[&1].escritas_locais, None);
         // A mesma id de outra geração (daemon novo) não é concluída por engano.
-        assert!(!state.concluir_job(2, 1, None).await);
+        assert_ne!(
+            state.concluir_job_detalhado(2, 1, None).await,
+            Conclusao::Aplicar
+        );
         state.pedir_parada(2, 1).await;
         assert!(!state.jobs.lock().await[&2].parada_pedida);
         assert!(!state.jobs.lock().await[&2].done);
         // Conclusão normal do monitor continua valendo.
-        assert!(state.concluir_job(2, 0, None).await);
-        assert!(!state.concluir_job(99, 0, None).await);
+        assert_eq!(
+            state.concluir_job_detalhado(2, 0, None).await,
+            Conclusao::Aplicar
+        );
+        assert_ne!(
+            state.concluir_job_detalhado(99, 0, None).await,
+            Conclusao::Aplicar
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
