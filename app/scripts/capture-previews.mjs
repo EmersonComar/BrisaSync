@@ -7,8 +7,11 @@
 //   docs/previews/preview-*.png      em português (README.pt-BR, app/README, metainfo)
 //   docs/previews/en/preview-*.png   em inglês (README.md)
 //   site/public/assets/images/*.png e images/en/*.png  (chegam a docs/ por `npm run publish`, em site/)
+//   site/public/assets/images/*.webp e *-820.webp (e em images/en/): as que a página
+//     inicial do site mostra. Antes só os .png eram trocados e o site seguia com a
+//     captura da rc.1.
 
-import { mkdir, copyFile } from "node:fs/promises";
+import { mkdir, copyFile, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -16,6 +19,12 @@ import { pathToFileURL } from "node:url";
 const BASE = process.env.PREVIEW_URL ?? "http://localhost:4173";
 const OUT = process.env.PREVIEW_DIR ?? path.join("docs", "previews");
 const SITE_IMAGES = path.resolve("..", "site", "public", "assets", "images");
+
+/** Larguras dos WebP do site (`srcSet` de `site/src/pages/home.tsx`). */
+const LARGURAS_WEBP = [
+  { largura: 1240, sufixo: "" },
+  { largura: 820, sufixo: "-820" },
+];
 
 // 1240x900 @2x = 2480x1800, o tamanho padrão do metainfo e da documentação.
 const VIEWPORT = { width: 1240, height: 900 };
@@ -171,11 +180,39 @@ async function main() {
     settings: "ajustes.png",
     dark: "tema-escuro.png",
   };
+  // WebP pelo próprio Chromium (canvas.toDataURL), sem dependência a mais.
+  const paraWebp = async (png, destinoSemExtensao) => {
+    const base64 = (await readFile(png)).toString("base64");
+    for (const { largura, sufixo } of LARGURAS_WEBP) {
+      const dataUrl = await page.evaluate(
+        async ({ base64, largura }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${base64}`;
+          await img.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = largura;
+          canvas.height = Math.round((img.naturalHeight * largura) / img.naturalWidth);
+          const ctx = canvas.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          return canvas.toDataURL("image/webp", 0.86);
+        },
+        { base64, largura },
+      );
+      const arquivo = `${destinoSemExtensao}${sufixo}.webp`;
+      await writeFile(arquivo, Buffer.from(dataUrl.split(",")[1], "base64"));
+      console.log(`✔ ${arquivo}`);
+    }
+  };
   for (const [origem, destino] of Object.entries(mapa)) {
-    await copyFile(path.join(OUT, `preview-${origem}.png`), path.join(SITE_IMAGES, destino));
-    await copyFile(path.join(OUT, "en", `preview-${origem}.png`), path.join(SITE_EN, destino));
+    const pt = path.join(OUT, `preview-${origem}.png`);
+    const en = path.join(OUT, "en", `preview-${origem}.png`);
+    await copyFile(pt, path.join(SITE_IMAGES, destino));
+    await copyFile(en, path.join(SITE_EN, destino));
+    await paraWebp(pt, path.join(SITE_IMAGES, destino.replace(/\.png$/, "")));
+    await paraWebp(en, path.join(SITE_EN, destino.replace(/\.png$/, "")));
   }
-  console.log("✔ Imagens do site atualizadas (site/public/assets/images e images/en).");
+  console.log("✔ Imagens do site atualizadas (site/public/assets/images e images/en, .png e .webp).");
 
   await context.close();
   await browser.close();
