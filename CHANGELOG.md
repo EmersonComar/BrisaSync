@@ -4,7 +4,7 @@ Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo tex
 
 ## 1.2.0-rc.6 — 2026-12-14
 
-Sexta versão candidata (Release Candidate): assistentes para conectar o Google Drive e o Dropbox com um projeto próprio, melhorias na tela Atividade, com a primeira contribuição externa, e correções do pacote .deb.
+Sexta versão candidata (Release Candidate): assistentes para conectar o Google Drive e o Dropbox com um projeto próprio e melhorias na tela Atividade, com a primeira contribuição externa.
 
 - Ao conectar uma conta do Google Drive, um assistente guia a criação de um projeto OAuth seu, no modo pessoal, importando o arquivo de credenciais ou colando os valores. Cada conta fica com o próprio projeto e a própria cota.
 - Ao conectar uma conta do Dropbox, dá para escolher entre o app do BrisaSync e um app seu só para aquela conta, com um guia passo a passo.
@@ -13,8 +13,6 @@ Sexta versão candidata (Release Candidate): assistentes para conectar o Google 
 - Na tela Atividade e na Visão geral, as contagens mostram o total real de arquivos da sincronização, mesmo quando passa de 80. Os nomes que não cabem no histórico aparecem como "e mais N não listados".
 - Na tela Atividade, só o cabeçalho de cada registro abre e fecha os detalhes: dá para selecionar e copiar os nomes dos arquivos sem fechar a linha, e o teclado e o leitor de tela chegam ao botão Mostrar mais.
 - A busca da Atividade encontra os registros pelo texto que aparece na tela, também com o app em inglês.
-- Se a biblioteca da bandeja do sistema não estiver instalada, o app abre sem o ícone da bandeja em vez de fechar sozinho, e avisa na atividade.
-- No pacote .deb, libsecret, fuse3 e xdg-utils passam a ser dependências obrigatórias, e a bandeja usa libayatana-appindicator3-1 (ou libappindicator3-1), que existe no Ubuntu 24.04, no Mint 22 e no Debian 13.
 
 ## 1.2.0-rc.5 — 2026-12-08
 
