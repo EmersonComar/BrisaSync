@@ -41,11 +41,10 @@
       "deb": {
         "depends": [
           "libwebkit2gtk-4.1-0",
-          "libgtk-3-0",
-          "libsecret-1-0",
-          "fuse3 | fuse",
-          "xdg-utils",
-          "libayatana-appindicator3-1 | libappindicator3-1"
+          "libgtk-3-0"
+        ],
+        "recommends": [
+          "libayatana-appindicator3-1"
         ],
         "section": "utils",
         "priority": "optional",
