@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod appimage;
 // O autostart do Linux fala D-Bus com o portal do Flatpak; no Windows quem cuida
 // disso é o plugin do Tauri (chave `Run` do registro), então o módulo é outro.
 mod atualizacao;
@@ -33,6 +35,10 @@ use tauri::{Emitter, Manager};
 pub fn run() {
     #[cfg(target_os = "linux")]
     definir_id_da_janela();
+    // Antes de a janela abrir: o atalho precisa existir quando o KDE ou o GNOME
+    // procurarem o ícone dela.
+    #[cfg(target_os = "linux")]
+    appimage::integrar();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
