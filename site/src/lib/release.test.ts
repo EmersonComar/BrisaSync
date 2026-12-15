@@ -43,7 +43,7 @@ describe("release", () => {
     for (const p of PACKAGES) expect(p.href.startsWith(RELEASE_BASE)).toBe(true);
   });
   it("tamanhos e comando do exe", () => {
-    expect(PACKAGES.map((p) => p.sizeMB)).toEqual([23.7, 34.3, 34.3, 32.6, 24.1, 109.2]);
+    expect(PACKAGES.map((p) => p.sizeMB)).toEqual([23.7, 34.4, 34.4, 32.6, 24.2, 109.3]);
     expect(PACKAGES[0].cmd).toBeNull();
   });
   it("nenhum campo contém beta", () => {

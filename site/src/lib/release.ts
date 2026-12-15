@@ -45,16 +45,16 @@ const appimage = `BrisaSync_${VERSION}_amd64.AppImage`;
 
 export const PACKAGES: Pkg[] = [
   { id: "exe", os: "windows", file: exe, href: RELEASE_BASE + exe, sizeMB: 23.7, cmd: null },
-  { id: "deb", os: "linux", file: deb, href: RELEASE_BASE + deb, sizeMB: 34.3, cmd: `cd ~/Downloads && sudo apt install ./${deb}` },
-  { id: "rpm", os: "linux", file: rpm, href: RELEASE_BASE + rpm, sizeMB: 34.3, cmd: `cd ~/Downloads && sudo dnf install ./${rpm}` },
+  { id: "deb", os: "linux", file: deb, href: RELEASE_BASE + deb, sizeMB: 34.4, cmd: `cd ~/Downloads && sudo apt install ./${deb}` },
+  { id: "rpm", os: "linux", file: rpm, href: RELEASE_BASE + rpm, sizeMB: 34.4, cmd: `cd ~/Downloads && sudo dnf install ./${rpm}` },
   { id: "arch", os: "linux", file: arch, href: RELEASE_BASE + arch, sizeMB: 32.6, cmd: `cd ~/Downloads && sudo pacman -U ./${arch}` },
-  { id: "flatpak", os: "linux", file: flatpak, href: RELEASE_BASE + flatpak, sizeMB: 24.1, cmd: `cd ~/Downloads && flatpak install ${flatpak}` },
+  { id: "flatpak", os: "linux", file: flatpak, href: RELEASE_BASE + flatpak, sizeMB: 24.2, cmd: `cd ~/Downloads && flatpak install ${flatpak}` },
   {
     id: "appimage",
     os: "linux",
     file: appimage,
     href: RELEASE_BASE + appimage,
-    sizeMB: 109.2,
+    sizeMB: 109.3,
     cmd: `cd ~/Downloads && chmod +x ${appimage} && ./${appimage}`,
   },
 ];
