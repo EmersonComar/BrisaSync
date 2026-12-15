@@ -34,8 +34,9 @@ export default function GuiaOauth() {
           <p>{t.s1_p}</p>
           <Steps items={[t.s1_l1, t.s1_l2, t.s1_l3]} />
           <Mock label={String(t.s1_mock)}>
-            <MockRow k={String(t.s1_m_project)} v="BrisaSync Personal ▾" />
-            <MockRow k={String(t.s1_m_new)} v="BrisaSync Personal" hl />
+            <MockRow v={t.s1_m_pessoal} hl />
+            <MockRow v={t.s1_m_compartilhado} />
+            <MockRow v={t.s1_m_cliente} />
             <div className="text-right"><MockBtn>{t.s1_m_btn}</MockBtn></div>
           </Mock>
         </Step>
@@ -43,15 +44,14 @@ export default function GuiaOauth() {
         <Step n={2} id="passo-2" title={t.s2_title}>
           <p>{t.s2_p}</p>
           <Steps items={[t.s2_l1, t.s2_l2, t.s2_l3]} />
-          <Mock label={String(t.s2_mock)}>
-            <MockRow v={<span><span className="font-medium text-white">Google Drive API</span> <span className="text-white/45">· Google Enterprise API</span></span>} />
-            <div><MockBtn>{t.s2_m_btn}</MockBtn></div>
-          </Mock>
+          <Callout tone="tip" title={t.s2_tip_title} testId="callout-google-personal">
+            {t.s2_tip_body}
+          </Callout>
         </Step>
 
         <Step n={3} id="passo-3" title={t.s3_title}>
           <p>{t.s3_p}</p>
-          <Steps items={[t.s3_l1, t.s3_l2, t.s3_l3, t.s3_l4]} />
+          <Steps items={[t.s3_l1, t.s3_l2, t.s3_l3, t.s3_l4, t.s3_l5]} />
           <Mock label={String(t.s3_mock)}>
             <div className="grid grid-cols-2 gap-2">
               <MockRow v={<span><b>{t.s3_m_ext}</b><br /><span className="text-white/50">{t.s3_m_ext_d}</span></span>} hl />
@@ -71,6 +71,7 @@ export default function GuiaOauth() {
             <MockRow k={String(t.s4_m_type)} v={t.s4_m_type_v} />
             <MockRow k="Client ID" v="123456789-abc.apps.googleusercontent.com" mono hl />
             <MockRow k="Client Secret" v="GOCSPX-xxxxxxxxxxxxxxxxxxxx" mono hl />
+            <div className="text-right"><MockBtn>{t.s4_m_btn}</MockBtn></div>
           </Mock>
           <p className="mt-4 text-sm">{t.s4_example}</p>
         </Step>
@@ -79,8 +80,7 @@ export default function GuiaOauth() {
           <p>{t.s5_p}</p>
           <Steps items={[t.s5_l1, t.s5_l2, t.s5_l3, t.s5_l4]} />
           <Mock label={String(t.s5_mock)}>
-            <MockRow k="client_id" v="123456789-abc.apps.googleusercontent.com" mono />
-            <MockRow k="client_secret" v="GOCSPX-••••••••••••••••••••" mono />
+            <MockRow k={String(t.s5_m_file)} v={t.s5_m_file_v} hl />
             <div className="text-right"><MockBtn>{t.s5_m_btn}</MockBtn></div>
           </Mock>
           <Callout tone="ok" title={t.ok_title} testId="callout-google-ok">
@@ -94,7 +94,9 @@ export default function GuiaOauth() {
           { id: "nao-verificado", q: t.faq1_q, a: t.faq1_a },
           { id: "403", q: <>{t.faq2_q_pre}<C>access_denied</C></>, a: t.faq2_a },
           { id: "toda-semana", q: t.faq3_q, a: t.faq3_a },
-          { id: "selo", q: t.faq4_q, a: t.faq4_a },
+          { id: "outra-conta", q: t.faq4_q, a: t.faq4_a },
+          { id: "json-recusado", q: t.faq5_q, a: t.faq5_a },
+          { id: "api-desativada", q: t.faq6_q, a: t.faq6_a },
         ]} />
       </div>
 

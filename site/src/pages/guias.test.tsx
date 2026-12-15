@@ -43,7 +43,10 @@ const PAGES = [
       "OAuth consent screen",
       "Application type",
       "Desktop app",
-      "· Google Enterprise API","Google Drive API", "Google Cloud Console", "Client ID", "Client Secret", "GOCSPX-xxxxxxxxxxxxxxxxxxxx", "GOCSPX-••••••••••••••••••••", "BrisaSync Personal", "BrisaSync Personal ▾"],
+      "· Google Enterprise API","Google Drive API", "Google Cloud Console", "Client ID", "Client Secret", "GOCSPX-xxxxxxxxxxxxxxxxxxxx", "GOCSPX-••••••••••••••••••••", "BrisaSync Personal", "BrisaSync Personal ▾",
+      // Rótulos do Console do Google nos passos da rc.6 (conexão pessoal e projeto compartilhado).
+      "Continue", "Create a new project", "Download JSON", "Manage", "Google Auth Platform", "Get started", "Audience",
+      "Internal", "Data Access", "Add or remove scopes", "https://www.googleapis.com/auth/drive", "Update", "Save", "Publish app"],
   },
   {
     name: "Guia Dropbox",

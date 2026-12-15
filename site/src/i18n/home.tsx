@@ -203,10 +203,10 @@ export const homeDict = defineDict(
         <em>Executar assim mesmo</em>. Se preferir, confira o código-fonte no GitHub antes.
       </>
     ),
-    caveat_google_t: "Google: aplicativo não verificado",
+    caveat_google_t: "Google: projeto próprio",
     caveat_google_pre:
-      "Ao conectar o Google Drive, o Google pode avisar que o aplicativo ainda não foi verificado. Isso diz respeito ao processo de verificação do Google, não ao acesso aos seus arquivos, que continua indo direto entre o computador e a sua conta. Se preferir, use a sua própria chave OAuth: ",
-    caveat_google_link: "guia da chave própria",
+      "Para conectar o Google Drive, cada conta usa um projeto do Google seu, com a própria cota. O aplicativo guia a criação na hora de conectar, em poucos cliques. Se o Google avisar que o app não foi verificado, é o seu próprio projeto: os arquivos continuam indo direto entre o computador e a sua conta. Veja o passo a passo no ",
+    caveat_google_link: "guia da chave do Google",
 
     /* support (Pix, pt only) */
     pix_title: "Apoie o projeto",
@@ -434,10 +434,10 @@ export const homeDict = defineDict(
         check the source code on GitHub first.
       </>
     ),
-    caveat_google_t: "Google: unverified app",
+    caveat_google_t: "Google: your own project",
     caveat_google_pre:
-      "When you connect Google Drive, Google may warn that the app has not been verified. That concerns Google’s verification process, not access to your files, which still goes straight between your computer and your account. If you prefer, use your own OAuth key: ",
-    caveat_google_link: "own-key guide",
+      "To connect Google Drive, every account uses a Google project of your own, with its own quota. The app walks you through creating it when you connect, in a few clicks. If Google warns that the app is unverified, that is your own project: files still go straight between your computer and your account. See the steps in the ",
+    caveat_google_link: "Google key guide",
 
     pix_title: "Support the project",
     pix_lead: "BrisaSync is free and will stay free. If it helps your daily work, a Pix contribution helps keep it going.",
