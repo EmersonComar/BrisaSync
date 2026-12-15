@@ -4,7 +4,7 @@ import { Modal } from "../components/Modal";
 import { clock, dayLabel, relativeTime } from "../lib/format";
 import { grupos, resumoTexto } from "../lib/files";
 import { locale, useIdioma, useT } from "../lib/i18n";
-import type { ActivityEntry } from "../lib/types";
+import type { Account, ActivityEntry, FileChange, Profile } from "../lib/types";
 
 const FILTERS = [
   { id: "all", label: "Tudo" },
@@ -16,6 +16,43 @@ const FILTERS = [
 
 /// Quantos nomes cabem antes do “+N”.
 const VISIVEIS = 8;
+
+/** A sincronização enviou (ou baixou) algum arquivo? Conta também os que não
+ *  têm nome guardado (`filesOmitted`). */
+function temAcao(entry: ActivityEntry, action: FileChange["action"]) {
+  return (
+    (entry.files ?? []).some((file) => file.action === action) ||
+    (entry.filesOmitted?.[action] ?? 0) > 0
+  );
+}
+
+/** Envios e Downloads incluem as sincronizações que enviaram ou baixaram
+ *  arquivos, e não só os envios da aba Arquivos. */
+export function casaComFiltro(entry: ActivityEntry, filtro: string) {
+  if (filtro === "all") return true;
+  if (filtro === "upload") return entry.kind === "upload" || (entry.kind === "sync" && temAcao(entry, "sent"));
+  if (filtro === "download") {
+    return entry.kind === "download" || (entry.kind === "sync" && temAcao(entry, "received"));
+  }
+  return entry.kind === filtro;
+}
+
+/** Conta de um registro: a da pasta dele ou, em "Conta conectada", a do texto
+ *  (`Google Drive · Nome`). `null` = registro geral, sem conta. */
+export function contaDoRegistro(
+  entry: ActivityEntry,
+  profiles: Profile[],
+  accounts: Account[],
+): string | null {
+  if (entry.profile) {
+    return profiles.find((profile) => profile.id === entry.profile)?.account ?? null;
+  }
+  if (entry.kind === "account") {
+    const nome = entry.detail.split(" · ").pop()?.trim() ?? "";
+    return accounts.some((account) => account.name === nome) ? nome : null;
+  }
+  return null;
+}
 
 function iconFor(kind: string) {
   switch (kind) {
@@ -39,14 +76,21 @@ function iconFor(kind: string) {
 export function Activity({
   entries,
   onClear,
+  accounts = [],
+  profiles = [],
 }: {
   entries: ActivityEntry[];
   /// Apaga o histórico de vez (memória + arquivo em disco).
   onClear: () => Promise<void>;
+  /// Contas e pastas, para o filtro por conta e o nome da conta em cada registro.
+  accounts?: Account[];
+  profiles?: Profile[];
 }) {
   const t = useT();
   const [filter, setFilter] = useState("all");
   const [query, setQuery] = useState("");
+  /** Conta escolhida no seletor: "all" ou o nome da conta. */
+  const [conta, setConta] = useState("all");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [visiveisPorGrupo, setVisiveisPorGrupo] = useState<Record<string, number>>({});
   const [limpando, setLimpando] = useState(false);
@@ -55,10 +99,21 @@ export function Activity({
   useEffect(() => {
     setExpanded(null);
     setVisiveisPorGrupo({});
-  }, [filter, query]);
+  }, [filter, query, conta]);
+
+  // Conta removida enquanto estava escolhida: volta para todas.
+  const contaValida = conta === "all" || accounts.some((account) => account.name === conta) ? conta : "all";
+  const varias = accounts.length > 1;
+  const daConta = useMemo(
+    () =>
+      contaValida === "all"
+        ? entries
+        : entries.filter((entry) => contaDoRegistro(entry, profiles, accounts) === contaValida),
+    [entries, contaValida, profiles, accounts],
+  );
 
   const filtered = useMemo(() => {
-    const byKind = filter === "all" ? entries : entries.filter((entry) => entry.kind === filter);
+    const byKind = daConta.filter((entry) => casaComFiltro(entry, filter));
     const q = query.trim().toLowerCase();
     if (!q) return byKind;
     // Procura no texto gravado e no texto que aparece na tela: um registro
@@ -71,7 +126,7 @@ export function Activity({
       if (entry.files?.some((f) => f.name.toLowerCase().includes(q))) return true;
       return false;
     });
-  }, [entries, filter, query, t]);
+  }, [daConta, filter, query, t]);
 
   // "Hoje", "Ontem" e as datas dependem do idioma: sem ele aqui, trocar o idioma
   // deixava os rótulos do dia no idioma antigo.
@@ -103,11 +158,26 @@ export function Activity({
             {t(item.label)}
             {item.id !== "all" ? (
               <span style={{ marginLeft: 6, opacity: 0.7 }}>
-                {entries.filter((entry) => entry.kind === item.id).length}
+                {daConta.filter((entry) => casaComFiltro(entry, item.id)).length}
               </span>
             ) : null}
           </button>
         ))}
+        {entries.length > 0 && varias ? (
+          <select
+            className="select atividade-conta"
+            value={contaValida}
+            onChange={(e) => setConta(e.target.value)}
+            aria-label={t("Conta")}
+          >
+            <option value="all">{t("Todas as contas")}</option>
+            {accounts.map((account) => (
+              <option key={account.name} value={account.name}>
+                {account.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
         {entries.length > 0 ? (
           <input
             type="search"
@@ -116,7 +186,12 @@ export function Activity({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("Buscar na atividade...")}
             aria-label={t("Buscar na atividade...")}
-            style={{ maxWidth: 240, marginLeft: "auto", padding: "6px 10px", fontSize: "var(--fs-md)" }}
+            style={{
+              maxWidth: 240,
+              marginLeft: varias ? undefined : "auto",
+              padding: "6px 10px",
+              fontSize: "var(--fs-md)",
+            }}
           />
         ) : null}
         {entries.length > 0 ? (
@@ -145,6 +220,7 @@ export function Activity({
               {group.items.map((entry) => {
                 const files = entry.files ?? [];
                 const aberto = expanded === entry.id;
+                const contaDele = varias && contaValida === "all" ? contaDoRegistro(entry, profiles, accounts) : null;
                 return (
                   <div key={entry.id} className={`feed-item ${aberto ? "open" : ""}`}>
                     {/* Só o cabeçalho é o botão: a lista aberta fica fora dele, para o
@@ -163,6 +239,7 @@ export function Activity({
                       <span style={{ minWidth: 0 }}>
                         <span className="feed-title" style={{ display: "block" }}>
                           {t(entry.title)}
+                          {contaDele ? <span className="feed-conta">{contaDele}</span> : null}
                         </span>
                         <span className="feed-detail" style={{ display: "block" }}>
                           {t(entry.detail)}

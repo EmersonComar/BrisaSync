@@ -647,7 +647,9 @@ export default function App() {
             />
           ) : null}
 
-          {view === "activity" ? <Activity entries={activity} onClear={clearActivity} /> : null}
+          {view === "activity" ? (
+            <Activity entries={activity} onClear={clearActivity} accounts={accounts} profiles={profiles} />
+          ) : null}
 
           {view === "conflicts" ? (
             <Conflicts

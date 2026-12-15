@@ -165,6 +165,94 @@ describe("UI smoke tests", () => {
     expect(screen.getByText("e mais 420 não listados")).toBeInTheDocument();
   });
 
+  it("filters Activity by account and counts syncs in Uploads and Downloads", () => {
+    const accounts: Account[] = [
+      { name: "Pessoa", provider: "drive", label: "Google Drive", clientOrigem: "usuario" },
+      { name: "Teste1", provider: "drive", label: "Google Drive", clientOrigem: "usuario" },
+    ];
+    const pasta = (id: string, account: string) =>
+      ({ id, account, remotePath: "", localPath: `/home/ana/${id}` }) as Profile;
+    const profiles = [pasta("p1", "Pessoa"), pasta("p2", "Teste1")];
+    const entries: ActivityEntry[] = [
+      {
+        id: "1",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Teste1 está em dia",
+        at: Date.now(),
+        profile: "p2",
+        files: [{ name: "a.txt", action: "sent" }],
+        filesOmitted: { sent: 844 },
+      },
+      {
+        id: "2",
+        kind: "sync",
+        title: "Sincronização concluída",
+        detail: "Pessoa está em dia",
+        at: Date.now() - 1000,
+        profile: "p1",
+        files: [{ name: "b.png", action: "received" }],
+      },
+      {
+        id: "3",
+        kind: "account",
+        title: "Conta conectada",
+        detail: "Google Drive · Teste1",
+        at: Date.now() - 2000,
+        profile: null,
+      },
+    ];
+
+    const { container } = render(
+      <Activity
+        entries={entries}
+        onClear={vi.fn().mockResolvedValue(undefined)}
+        accounts={accounts}
+        profiles={profiles}
+      />,
+    );
+    // Envios e Downloads contam as sincronizações que enviaram ou baixaram.
+    expect(screen.getByRole("button", { name: /^Envios\s*1$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Downloads\s*1$/ })).toBeInTheDocument();
+    // Com todas as contas, cada registro diz de qual conta é.
+    expect([...container.querySelectorAll(".feed-conta")].map((el) => el.textContent)).toEqual([
+      "Teste1",
+      "Pessoa",
+      "Teste1",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Envios\s*1$/ }));
+    expect(screen.getByText("Teste1 está em dia")).toBeInTheDocument();
+    expect(screen.queryByText("Pessoa está em dia")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Tudo$/ }));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Conta" }), { target: { value: "Pessoa" } });
+    expect(screen.getByText("Pessoa está em dia")).toBeInTheDocument();
+    // Com uma conta escolhida, o nome dela não se repete em cada registro.
+    expect(container.querySelectorAll(".feed-conta")).toHaveLength(0);
+    expect(screen.queryByText("Teste1 está em dia")).not.toBeInTheDocument();
+    expect(screen.queryByText("Conta conectada")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Envios\s*0$/ })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Conta" }), { target: { value: "Teste1" } });
+    expect(screen.getByText("Teste1 está em dia")).toBeInTheDocument();
+    expect(screen.getByText("Conta conectada")).toBeInTheDocument();
+    expect(screen.queryByText("Pessoa está em dia")).not.toBeInTheDocument();
+  });
+
+  it("hides the account selector with a single account", () => {
+    render(
+      <Activity
+        entries={[
+          { id: "1", kind: "info", title: "Pasta adicionada", detail: "x", at: Date.now(), profile: null },
+        ]}
+        onClear={vi.fn().mockResolvedValue(undefined)}
+        accounts={[{ name: "Pessoa", provider: "drive", label: "Google Drive", clientOrigem: "usuario" }]}
+      />,
+    );
+    expect(screen.queryByRole("combobox", { name: "Conta" })).not.toBeInTheDocument();
+  });
+
   it("renders fallback UI when ErrorBoundary catches an error", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     function Boom(): never {

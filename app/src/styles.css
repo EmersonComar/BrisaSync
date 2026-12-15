@@ -1523,6 +1523,27 @@ a {
   font-weight: 550;
 }
 
+/* Nome da conta no registro, quando a Atividade mostra todas as contas. */
+.feed-conta {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: var(--radius-code);
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  vertical-align: 1px;
+}
+
+/* Seletor de conta da Atividade, ao lado da busca. */
+.atividade-conta {
+  height: 34px;
+  max-width: 200px;
+  margin-left: auto;
+  font-size: var(--fs-md);
+}
+
 .feed-detail {
   font-size: var(--fs-sm);
   color: var(--muted);
