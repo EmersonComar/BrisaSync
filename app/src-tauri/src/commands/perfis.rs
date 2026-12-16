@@ -37,19 +37,33 @@ fn locais_se_sobrepoem(a: &std::path::Path, b: &std::path::Path) -> bool {
 }
 
 /// Dois caminhos na nuvem (da mesma conta) colidem quando um é prefixo do
-/// outro. A raiz (`""`) contém tudo.
-fn remotos_se_sobrepoem(a: &str, b: &str) -> bool {
+/// outro. A raiz (`""`) contém tudo. Com `sem_diferenciar`, `Docs` e `docs`
+/// são a mesma pasta (ver `nuvem_sem_diferenciar_maiusculas`).
+fn remotos_se_sobrepoem(a: &str, b: &str, sem_diferenciar: bool) -> bool {
     let partes = |s: &str| -> Vec<String> {
         s.trim_matches('/')
             .split('/')
             .filter(|parte| !parte.is_empty())
-            .map(str::to_string)
+            .map(|parte| {
+                if sem_diferenciar {
+                    parte.to_lowercase()
+                } else {
+                    parte.to_string()
+                }
+            })
             .collect()
     };
     let a = partes(a);
     let b = partes(b);
     let n = a.len().min(b.len());
     a[..n] == b[..n]
+}
+
+/// OneDrive e Dropbox não diferenciam maiúsculas nos nomes; Drive e Nextcloud
+/// diferenciam. Provedor ainda não lido (`None`): na dúvida, não diferencia —
+/// recusar à toa é melhor que deixar duas pastas do app na mesma pasta.
+fn nuvem_sem_diferenciar_maiusculas(provedor: Option<&str>) -> bool {
+    !matches!(provedor, Some("drive" | "nextcloud"))
 }
 
 /// Recusa uma pasta cujo lado local ou remoto se sobreponha ao de outra já
@@ -61,10 +75,12 @@ fn validar_sem_sobreposicao_em(
     profiles: &[Profile],
     id_proprio: Option<&str>,
     account: &str,
+    provedor: Option<&str>,
     remote_path: &str,
     local_path: &str,
 ) -> AppResult<()> {
     let local_novo = caminho_normalizado(local_path);
+    let sem_diferenciar = nuvem_sem_diferenciar_maiusculas(provedor);
     for outro in profiles {
         if id_proprio == Some(outro.id.as_str()) {
             continue;
@@ -74,7 +90,9 @@ fn validar_sem_sobreposicao_em(
                 crate::idioma::texto("esta pasta local já está em outra sincronização (ela contém ou está dentro da pasta de outra). Escolha uma pasta que não se sobreponha.", "this local folder is already in another sync (it contains or is inside another's folder). Choose a folder that does not overlap."),
             ));
         }
-        if outro.account == account && remotos_se_sobrepoem(remote_path, &outro.remote_path) {
+        if outro.account == account
+            && remotos_se_sobrepoem(remote_path, &outro.remote_path, sem_diferenciar)
+        {
             return Err(AppError::new(
                 crate::idioma::texto("este caminho na nuvem se sobrepõe ao de outra pasta da mesma conta. Escolha outro caminho.", "this cloud path overlaps another folder of the same account. Choose a different path."),
             ));
@@ -120,7 +138,11 @@ pub async fn create_profile(
     input: NewProfile,
 ) -> AppResult<Profile> {
     let accounts = list_accounts_inner(&state).await?;
-    if !accounts.iter().any(|account| account.name == input.account) {
+    let provedor = accounts
+        .iter()
+        .find(|account| account.name == input.account)
+        .map(|account| account.provider.clone());
+    if provedor.is_none() {
         return Err(AppError::new(crate::idioma::texto(
             "selecione uma conta conectada",
             "select a connected account",
@@ -165,6 +187,7 @@ pub async fn create_profile(
             &profiles,
             None,
             &profile.account,
+            provedor.as_deref(),
             &profile.remote_path,
             &profile.local_path,
         )?;
@@ -288,6 +311,22 @@ pub async fn update_profile(
             &profile.local_path,
         )?;
     }
+    // Provedor da conta, para comparar os caminhos na nuvem (ver
+    // `nuvem_sem_diferenciar_maiusculas`). Sem a leitura em memória, relê as
+    // contas; se nem assim, fica `None` e a comparação não diferencia.
+    let provedor = if revalidar {
+        let lido = state.provedores.lock().await.get(&profile.account).cloned();
+        match lido {
+            Some(provedor) => Some(provedor),
+            None => list_accounts_inner(&state)
+                .await
+                .ok()
+                .and_then(|contas| contas.into_iter().find(|c| c.name == profile.account))
+                .map(|conta| conta.provider),
+        }
+    } else {
+        None
+    };
 
     // Grava sob a trava de admissão (ver `AppState::admissao`): uma rodada em
     // admissão termina de registrar a tarefa antes, e a parada abaixo a vê.
@@ -299,6 +338,7 @@ pub async fn update_profile(
                     nova,
                     Some(profile.id.as_str()),
                     &profile.account,
+                    provedor.as_deref(),
                     &remote_norm,
                     &profile.local_path,
                 )?;
@@ -378,6 +418,48 @@ mod testes_caminhos {
             filters_applied: None,
             deletes_blocked: false,
         }
+    }
+
+    /// No OneDrive e no Dropbox `Docs` e `docs` são a mesma pasta: duas pastas
+    /// do app não podem apontar para ela. No Drive e no Nextcloud são duas.
+    #[test]
+    fn nuvem_sem_maiusculas_colide_no_onedrive_e_no_dropbox() {
+        let existentes = vec![perfil("Docs/Sub", "/tmp/bs-n9-a")];
+        for provedor in ["onedrive", "dropbox"] {
+            for remoto in ["docs/sub", "DOCS", "docs/sub/mais"] {
+                assert!(
+                    validar_sem_sobreposicao_em(
+                        &existentes,
+                        None,
+                        "A",
+                        Some(provedor),
+                        remoto,
+                        "/tmp/bs-n9-b"
+                    )
+                    .is_err(),
+                    "{provedor}: {remoto}"
+                );
+            }
+        }
+        for provedor in ["drive", "nextcloud"] {
+            assert!(validar_sem_sobreposicao_em(
+                &existentes,
+                None,
+                "A",
+                Some(provedor),
+                "docs/sub",
+                "/tmp/bs-n9-b"
+            )
+            .is_ok());
+        }
+        // Provedor ainda desconhecido: na dúvida, colide.
+        assert!(
+            validar_sem_sobreposicao_em(&existentes, None, "A", None, "docs", "/tmp/bs-n9-b")
+                .is_err()
+        );
+        assert!(remotos_se_sobrepoem("Docs", "Docs/x", false));
+        assert!(!remotos_se_sobrepoem("Docs", "docs", false));
+        assert!(remotos_se_sobrepoem("Ação", "AÇÃO/x", true));
     }
 
     #[test]
