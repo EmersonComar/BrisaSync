@@ -685,6 +685,11 @@ fn comando_do_daemon(binary: &Path, usuario: &str, senha: &str, proxy: &str) -> 
         // uma cópia interrompida. Pela variável e não por `--partial-suffix`,
         // que um rclone externo anterior à 1.65 não conhece.
         .env_remove("RCLONE_PARTIAL_SUFFIX")
+        // O workdir do bisync (listas e travas) é fixado quando o rclone inicia,
+        // a partir da pasta de cache padrão, e ignora o `RCLONE_CACHE_DIR`; já o
+        // `cache` do `config/paths`, onde o app procura as travas e as listas,
+        // respeita a variável. Sem ela os dois apontam para o mesmo lugar.
+        .env_remove("RCLONE_CACHE_DIR")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         // O stderr traz a porta escolhida (ver `porta_do_log`); depois dela é
@@ -945,6 +950,9 @@ mod tests {
             "RCLONE_SYSLOG",
             "RCLONE_LOG_SYSTEMD",
             "RCLONE_QUIET",
+            // Não desvia o log, mas separaria o `cache` do `config/paths` do
+            // workdir do bisync (ver `comando_do_daemon`).
+            "RCLONE_CACHE_DIR",
         ] {
             assert!(
                 removidas.iter().any(|chave| chave == variavel),

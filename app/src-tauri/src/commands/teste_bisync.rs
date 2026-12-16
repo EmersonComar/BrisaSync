@@ -1463,3 +1463,62 @@ async fn nome_da_sessao_bate_com_o_do_rclone_real() {
     rclone.stop().await;
     let _ = fs::remove_dir_all(&base);
 }
+
+/// A limpeza de travas acha a pasta delas pelo `cache` do `config/paths`, mas o
+/// bisync usa o workdir padrão, fixado quando o rclone inicia e que ignora o
+/// `RCLONE_CACHE_DIR`. Com essa variável no ambiente do usuário os dois
+/// divergiam; o daemon do app roda sem ela, e os dois coincidem.
+#[cfg(unix)]
+#[tokio::test]
+async fn pasta_das_travas_e_o_workdir_do_bisync_mesmo_com_rclone_cache_dir() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI: rode scripts/fetch-rclone.sh"
+        );
+        eprintln!("rclone não encontrado: teste de integração do bisync pulado");
+        return;
+    }
+    let base = pasta_temporaria("cache-dir");
+    let (nuvem, local) = (base.join("n"), base.join("l"));
+    escrever(&nuvem, "a.txt", "nuvem");
+    fs::create_dir_all(&local).unwrap();
+    std::env::set_var("RCLONE_CACHE_DIR", base.join("cache-do-usuario"));
+    let rclone = Rclone::new();
+    let subiu = rclone.ensure().await;
+    std::env::remove_var("RCLONE_CACHE_DIR");
+    subiu.expect("daemon do rclone");
+    let caminhos = rclone
+        .call("config/paths", json!({}), Duration::from_secs(5))
+        .await
+        .expect("config/paths");
+    let mut params = parametros_do_bisync(
+        &nuvem.to_string_lossy(),
+        &local.to_string_lossy(),
+        true,
+        vec![],
+        &base.join("t"),
+        &format!("{}/c", base.to_string_lossy()),
+        "none",
+        false,
+    );
+    params["_async"] = json!(false);
+    let saida = rclone
+        .call("sync/bisync", params, Duration::from_secs(60))
+        .await
+        .expect("sync/bisync");
+    // Sem deixar listas no cache real.
+    if let Some(base_das_listas) = saida["basePath"].as_str() {
+        for sufixo in [".path1.lst", ".path2.lst"] {
+            let _ = fs::remove_file(format!("{base_das_listas}{sufixo}"));
+        }
+    }
+    rclone.stop().await;
+    let _ = fs::remove_dir_all(&base);
+    let das_travas = Path::new(caminhos["cache"].as_str().expect("cache")).join("bisync");
+    assert_eq!(
+        Path::new(saida["workDir"].as_str().expect("workDir")),
+        das_travas,
+        "{saida}"
+    );
+}
