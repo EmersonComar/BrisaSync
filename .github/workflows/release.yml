@@ -9,7 +9,35 @@ permissions:
   contents: write
 
 jobs:
+  # A tag (v1.2.3 ou v1.2.3-rc.1) precisa bater com a versão declarada no app:
+  # senão o instalador, o latest.json e o "Sobre" saem com números diferentes.
+  check-version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Tag confere com a versão do app
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          python3 - "$tag" <<'PY'
+          import json, sys, tomllib
+          tag = sys.argv[1]
+          versoes = {
+              "app/src-tauri/tauri.conf.json": json.load(open("app/src-tauri/tauri.conf.json"))["version"],
+              "app/package.json": json.load(open("app/package.json"))["version"],
+              "app/src-tauri/Cargo.toml": tomllib.load(open("app/src-tauri/Cargo.toml", "rb"))["package"]["version"],
+          }
+          erro = False
+          for arquivo, versao in versoes.items():
+              print(f"{arquivo}: {versao}")
+              if versao != tag:
+                  print(f"::error file={arquivo}::versão {versao} difere da tag v{tag}")
+                  erro = True
+          sys.exit(1 if erro else 0)
+          PY
+
   build:
+    needs: check-version
     strategy:
       fail-fast: false
       matrix:
@@ -33,11 +61,22 @@ jobs:
         with:
           toolchain: stable
 
+      # A CLI do Tauri põe no Depends do .deb (e no Requires do .rpm) a lib de
+      # bandeja que o pkg-config achar na máquina de build: com
+      # libappindicator3-dev saía `libappindicator3-1`, que não existe no
+      # Debian 11+ nem no Ubuntu 24.04+ e travava o `apt install` (até a rc.7).
+      # Com só a Ayatana instalada sai `libayatana-appindicator3-1`, presente
+      # nessas distros. Não dá para tirar a lib do Depends sem mexer no .deb
+      # depois de assinado (o .sig e o latest.json do atualizador quebrariam).
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
+          # Falha cedo se a lib antiga estiver presente (o bundler a escolheria
+          # só sem a Ayatana, mas melhor não depender disso).
+          pkg-config --exists ayatana-appindicator3-0.1 || { echo "::error::ayatana-appindicator3-0.1 ausente"; exit 1; }
+          if pkg-config --exists appindicator3-0.1; then echo "::error::libappindicator3-dev instalada: o .deb sairia com libappindicator3-1"; exit 1; fi
 
       - name: Install frontend dependencies
         working-directory: app
@@ -65,6 +104,8 @@ jobs:
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Força a Ayatana na detecção da bandeja (ver "Install Linux dependencies").
+          TAURI_LINUX_AYATANA_APPINDICATOR: "true"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Credenciais OAuth do BrisaSync (opcionais): sem os secrets, o Google usa
@@ -96,6 +137,7 @@ jobs:
         working-directory: app
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_LINUX_AYATANA_APPINDICATOR: "true"
           # Credenciais OAuth do BrisaSync (opcionais): sem os secrets, o Google usa
           # o projeto do rclone e o Dropbox fica sem app próprio, como antes.
           BRISASYNC_GOOGLE_CLIENT_ID: ${{ secrets.BRISASYNC_GOOGLE_CLIENT_ID }}
@@ -109,6 +151,38 @@ jobs:
           config=$(printf '{"version":"%s","bundle":{"createUpdaterArtifacts":false,"linux":{"rpm":{"release":"0.%s"}}}}' "$nucleo" "$pre")
           npx tauri build --bundles rpm --config "$config"
           gh release upload "$GITHUB_REF_NAME" src-tauri/target/release/bundle/rpm/*.rpm --clobber
+
+      # Confere as dependências que saíram nos pacotes (já publicados a esta
+      # altura): se a lib de bandeja antiga voltar, o job fica vermelho e a
+      # release não deve ser anunciada antes de corrigir.
+      - name: Conferir dependências do .deb e do .rpm
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: app/src-tauri/target/release/bundle
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          debs=(deb/*.deb); rpms=(rpm/*.rpm)
+          [ ${#debs[@]} -gt 0 ] || { echo "::error::nenhum .deb gerado"; exit 1; }
+          [ ${#rpms[@]} -gt 0 ] || { echo "::error::nenhum .rpm gerado"; exit 1; }
+          falha=0
+          for deb in "${debs[@]}"; do
+            dep="$(dpkg-deb -f "$deb" Depends)"
+            echo "$deb Depends: $dep"
+            if tr ',' '\n' <<<"$dep" | sed 's/^ *//' | grep -qx 'libappindicator3-1'; then
+              echo "::error::$deb depende de libappindicator3-1"; falha=1
+            fi
+            if [ "$(tr ',' '\n' <<<"$dep" | sed 's/^ *//;s/ *$//' | sort | uniq -d)" != "" ]; then
+              echo "::error::$deb tem dependência repetida no Depends"; falha=1
+            fi
+          done
+          for rpm in "${rpms[@]}"; do
+            req="$(rpm -qp --requires "$rpm")"
+            echo "$rpm Requires:"; echo "$req"
+            if grep -q '^libappindicator3\.so' <<<"$req"; then
+              echo "::error::$rpm requer libappindicator3.so.1"; falha=1
+            fi
+          done
+          exit "$falha"
 
   flatpak:
     # Sobe o .flatpak para a release que o job `build` cria: precisa esperar.

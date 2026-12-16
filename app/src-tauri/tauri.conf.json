@@ -39,13 +39,6 @@
     "longDescription": "BrisaSync mantém pastas deste computador em sincronização bidirecional com Google Drive, OneDrive, Dropbox e Nextcloud, com o motor bisync do rclone embutido.",
     "linux": {
       "deb": {
-        "depends": [
-          "libwebkit2gtk-4.1-0",
-          "libgtk-3-0"
-        ],
-        "recommends": [
-          "libayatana-appindicator3-1"
-        ],
         "section": "utils",
         "priority": "optional",
         "files": {

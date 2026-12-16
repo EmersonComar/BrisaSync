@@ -5,6 +5,11 @@
 #     Recommends, porque a bandeja usa dlopen (libappindicator-sys) e o pacote
 #     `libappindicator3-1` não existe em distros novas (ex.: Ubuntu 24.04+).
 #
+# Só para o build local (`npm run tauri:build`). O release.yml NÃO usa este
+# script: lá o .deb é assinado para o atualizador logo depois de gerado, e
+# reescrevê-lo invalidaria o .sig e o latest.json. O CI evita a lib antiga
+# compilando só com a Ayatana (ver app/README.md, "Metadados do .deb").
+#
 # Uso: scripts/fix-deb.sh [caminho/do/arquivo.deb]
 set -euo pipefail
 
