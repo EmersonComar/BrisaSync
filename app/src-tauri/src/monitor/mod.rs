@@ -551,7 +551,8 @@ async fn concluir_rodada(
         log,
         ..
     } = resultado;
-    let raw_error = clean_error(&error);
+    // "bisync aborted" sozinho não diz a causa: junta o motivo do log.
+    let raw_error = erro_da_rodada(&error, &log);
     let error = friendly_error(&raw_error);
 
     // Rodada de configuração antiga: nada dela (atividade, aviso, nova

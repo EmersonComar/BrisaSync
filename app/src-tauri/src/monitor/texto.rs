@@ -188,6 +188,37 @@ pub(super) fn moved_anything(log: &str) -> bool {
     log.contains(" changes:")
 }
 
+/// Texto do erro de uma rodada, para classificar e mostrar. Quase toda falha
+/// séria do bisync chega no `job/status` só como "bisync aborted"; o motivo
+/// fica no log, na linha `Bisync critical error: …`. Sem ele a rodada não
+/// era reconhecida como falha de rede (nova tentativa), de autorização ou de
+/// listas perdidas (ressincronizar). A linha seguinte ("Bisync aborted. Error
+/// is retryable without --resync due to --resilient mode." ou "… Must run
+/// --resync to recover.") fica de fora: cita `--resync` e faria
+/// `needs_resync` pedir ressincronização à toa — com `recover`, a rodada
+/// seguinte retoma pelas listas de reserva; se nem elas existirem, o rclone
+/// responde "cannot find prior … listings", e aí sim o resync é pedido.
+pub(crate) fn erro_da_rodada(error: &str, log: &str) -> String {
+    const MARCA: &str = "Bisync critical error:";
+    let error = clean_error(error);
+    if !error.eq_ignore_ascii_case("bisync aborted") {
+        return error;
+    }
+    let motivos: Vec<String> = log
+        .lines()
+        .filter_map(|raw| {
+            let linha = clean_error(raw);
+            let (_, motivo) = linha.split_once(MARCA)?;
+            let motivo = motivo.trim();
+            (!motivo.is_empty()).then(|| motivo.to_string())
+        })
+        .collect();
+    if motivos.is_empty() {
+        return error;
+    }
+    format!("{error}: {}", motivos.join("; "))
+}
+
 /// Erros que o usuário consegue resolver sozinho, explicados sem jargão.
 pub(crate) fn friendly_error(error: &str) -> String {
     let lower = error.to_lowercase();
@@ -406,9 +437,9 @@ pub(crate) fn formatar_status_sincronizando(snap: &Snapshot) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        barrou_exclusoes, clean_error, escritas_locais, falha_de_token, file_changes,
-        formatar_status_sincronizando, formatar_velocidade, friendly_error, moved_anything,
-        needs_resync, precisa_reparar_onedrive, relativo,
+        barrou_exclusoes, clean_error, erro_da_rodada, escritas_locais, falha_de_token,
+        file_changes, formatar_status_sincronizando, formatar_velocidade, friendly_error,
+        moved_anything, needs_resync, precisa_reparar_onedrive, relativo,
     };
 
     #[test]
@@ -431,9 +462,10 @@ mod tests {
 
     #[test]
     fn reconhece_falha_de_token() {
-        assert!(falha_de_token(
-            "bisync aborted: couldn't fetch token: invalid_grant: maybe token expired?"
-        ));
+        assert!(falha_de_token(&erro_da_rodada(
+            "bisync aborted",
+            LOG_TOKEN_RECUSADO
+        )));
         assert!(falha_de_token("oauth2: \"invalid_grant\""));
         assert!(!falha_de_token("too many deletes"));
     }
@@ -453,7 +485,8 @@ mod tests {
 
     #[test]
     fn friendly_error_explica_autorizacao_expirada_sem_mandar_rodar_rclone() {
-        let bruto = "bisync aborted: operations/list: couldn't fetch token: invalid_grant: maybe token expired? - try refreshing with \"rclone config reconnect OneDrive 1:\"";
+        let bruto = &erro_da_rodada("bisync aborted", LOG_TOKEN_RECUSADO);
+        assert!(bruto.contains("rclone config reconnect"), "{bruto}");
         let _guarda = crate::idioma::TRAVA
             .lock()
             .unwrap_or_else(|e| e.into_inner());
@@ -472,9 +505,95 @@ mod tests {
 
     #[test]
     fn falha_de_autorizacao_nao_pede_resync() {
-        let erro = "bisync aborted: couldn't fetch token: invalid_grant --resync";
-        assert!(!needs_resync(erro));
+        let erro = erro_da_rodada("bisync aborted", LOG_TOKEN_RECUSADO);
+        assert!(!needs_resync(&erro));
+        // Mesmo que o texto chegue com o pedido de resync junto.
+        assert!(!needs_resync(&format!(
+            "{erro} Must run --resync to recover."
+        )));
         assert!(needs_resync("Must run --resync to recover"));
+    }
+
+    // Logs reais do `rclone rcd` 1.76.1 (`output.output` do `job/status`, com
+    // `resilient` e `recover`, como o app roda). Em todos o campo `error` do
+    // `job/status` era só "bisync aborted".
+
+    /// Rede caiu: o servidor WebDAV saiu do ar depois da última rodada boa.
+    const LOG_REDE_CAIU: &str = "2026/12/16 20:50:54 INFO  : Synching Path1 \":webdav{TRotW}:dados/\" with Path2 \"/tmp/expN/w2/\"
+2026/12/16 20:50:54 INFO  : Building Path1 and Path2 listings
+2026/12/16 20:50:59 ERROR : webdav root 'dados': error reading source root directory: couldn't list files: Propfind \"http://127.0.0.1:57740/dados/\": dial tcp 127.0.0.1:57740: connect: connection refused
+2026/12/16 20:50:59 ERROR : march: error during march: couldn't list files: Propfind \"http://127.0.0.1:57740/dados/\": dial tcp 127.0.0.1:57740: connect: connection refused
+2026/12/16 20:50:59 ERROR : \u{1b}[31mThere were errors while building listings. Aborting as it is too dangerous to continue.\u{1b}[0m
+2026/12/16 20:50:59 ERROR : \u{1b}[31mBisync critical error: couldn't list files: Propfind \"http://127.0.0.1:57740/dados/\": dial tcp 127.0.0.1:57740: connect: connection refused\u{1b}[0m
+2026/12/16 20:50:59 ERROR : \u{1b}[33mBisync aborted. Error is retryable without --resync due to --resilient mode.\u{1b}[0m
+";
+
+    /// Google: a renovação do token voltou `invalid_grant` no meio da rodada.
+    const LOG_TOKEN_RECUSADO: &str = "2026/12/16 20:53:52 INFO  : Synching Path1 \"gd:dados/\" with Path2 \"/tmp/expN/w3/\"
+2026/12/16 20:53:52 INFO  : Building Path1 and Path2 listings
+2026/12/16 20:53:52 ERROR : \u{1b}[31mThere were errors while building listings. Aborting as it is too dangerous to continue.\u{1b}[0m
+2026/12/16 20:53:52 ERROR : \u{1b}[31mBisync critical error: couldn't list directory: Get \"https://www.googleapis.com/drive/v3/files?alt=json&pageSize=1000&prettyPrint=false&supportsAllDrives=true\": couldn't fetch token: invalid_grant: maybe token expired? - try refreshing with \"rclone config reconnect gd:\"\u{1b}[0m
+2026/12/16 20:53:52 ERROR : \u{1b}[33mBisync aborted. Error is retryable without --resync due to --resilient mode.\u{1b}[0m
+";
+
+    /// WebDAV/Nextcloud com a senha trocada.
+    const LOG_SENHA_RECUSADA: &str = "2026/12/16 20:51:04 INFO  : Building Path1 and Path2 listings
+2026/12/16 20:51:04 ERROR : webdav root 'dados': error reading source root directory: couldn't list files: 401 Unauthorized: 401 Unauthorized
+2026/12/16 20:51:04 ERROR : \u{1b}[31mThere were errors while building listings. Aborting as it is too dangerous to continue.\u{1b}[0m
+2026/12/16 20:51:04 ERROR : \u{1b}[31mBisync critical error: couldn't list files: 401 Unauthorized: 401 Unauthorized\u{1b}[0m
+2026/12/16 20:51:04 ERROR : \u{1b}[33mBisync aborted. Error is retryable without --resync due to --resilient mode.\u{1b}[0m
+";
+
+    /// As listas do bisync sumiram (e não há as `-old` para o `recover`).
+    const LOG_SEM_LISTAS: &str = "2026/12/16 20:50:32 INFO  : Synching Path1 \"/tmp/expN/q1/\" with Path2 \"/tmp/expN/q2/\"
+2026/12/16 20:50:32 ERROR : \u{1b}[31mBisync critical error: cannot find prior Path1 or Path2 listings, likely due to critical error on prior run
+\u{1b}[35mTip: here are the filenames we were looking for. Do they exist?
+\u{1b}[0m\u{1b}[36mPath1: \u{1b}[94m/tmp/expN/work/tmp_expN_q1..tmp_expN_q2.path1.lst\u{1b}[0m
+\u{1b}[0m\u{1b}[36mPath2: \u{1b}[94m/tmp/expN/work/tmp_expN_q1..tmp_expN_q2.path2.lst\u{1b}[0m
+\u{1b}[0m\u{1b}[35mTry running this command to inspect the work dir:
+\u{1b}[0m\u{1b}[96mrclone lsl \"/tmp/expN/work\"\u{1b}[0m\u{1b}[0m
+2026/12/16 20:50:32 ERROR : \u{1b}[33mBisync aborted. Error is retryable without --resync due to --resilient mode.\u{1b}[0m
+";
+
+    #[test]
+    fn rodada_abortada_e_classificada_pelo_motivo_do_log() {
+        use super::codigo_do_erro;
+        let rede = erro_da_rodada("bisync aborted", LOG_REDE_CAIU);
+        assert!(rede.contains("connection refused"), "{rede}");
+        // A linha do modo resiliente cita "--resync" e não pode entrar.
+        assert!(!rede.contains("--resync"), "{rede}");
+        assert!(crate::retry::is_transient(&rede));
+        assert!(crate::retry::next_attempt(false, &rede, true, 0).is_some());
+        assert_eq!(codigo_do_erro(&rede), Some("rede"));
+        assert!(!needs_resync(&rede));
+
+        for log in [LOG_TOKEN_RECUSADO, LOG_SENHA_RECUSADA] {
+            let token = erro_da_rodada("bisync aborted", log);
+            assert!(falha_de_token(&token), "{token}");
+            assert_eq!(codigo_do_erro(&token), Some("autorizacao"));
+            assert!(!crate::retry::is_transient(&token), "{token}");
+            assert!(!needs_resync(&token));
+        }
+
+        // Sem as listas (nem as de reserva do `recover`), só o resync
+        // destrava, ainda que o rclone diga "retryable".
+        let sem_listas = erro_da_rodada("bisync aborted", LOG_SEM_LISTAS);
+        assert!(needs_resync(&sem_listas), "{sem_listas}");
+        assert_eq!(codigo_do_erro(&sem_listas), Some("ressincronizar"));
+        assert!(!sem_listas.contains("Tip:"), "{sem_listas}");
+    }
+
+    #[test]
+    fn erro_que_nao_e_aborto_fica_como_veio() {
+        assert_eq!(
+            erro_da_rodada("too many deletes", LOG_REDE_CAIU),
+            "too many deletes"
+        );
+        assert_eq!(erro_da_rodada("bisync aborted", ""), "bisync aborted");
+        assert_eq!(
+            erro_da_rodada("\u{1b}[31mbisync aborted\u{1b}[0m", "INFO  : nada"),
+            "bisync aborted"
+        );
     }
 
     fn mudanca(nome: &str, action: &str) -> FileChange {
@@ -759,7 +878,7 @@ mod tests {
         use super::codigo_do_erro;
         let casos = [
             (
-                "bisync aborted: couldn't fetch token: invalid_grant",
+                "couldn't list directory: Get \"https://www.googleapis.com/drive/v3/files\": couldn't fetch token: invalid_grant: maybe token expired? - try refreshing with \"rclone config reconnect gd:\"",
                 "autorizacao",
             ),
             ("oauth2: \"invalid_grant\"", "autorizacao"),
