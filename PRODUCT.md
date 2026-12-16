@@ -29,11 +29,11 @@ Alternativa livre (licença MIT) e gratuita aos clientes de sincronização pago
 
 ## Capabilities and Constraints
 
-- Provedores: Google Drive, OneDrive, Dropbox e Nextcloud. Credenciais OAuth próprias opcionais para Google Drive e Dropbox, em Ajustes.
+- Provedores: Google Drive, OneDrive, Dropbox e Nextcloud. No Google Drive, toda conta se conecta por um projeto OAuth próprio do usuário, criado com um assistente na hora de conectar; no Dropbox, o app do BrisaSync (ou o configurado em Ajustes) ou, opcionalmente, um app próprio só daquela conta.
 - Proteções contra perda de dados: trava quando um lado fica vazio, confirmação antes de exclusões em massa, conflitos comparados lado a lado, envio que pergunta antes de substituir, lixeira.
 - Detecção de mudanças na nuvem a cada 30 segundos, só na pasta afetada.
 - Interface em português e inglês, trocada sem reiniciar.
-- Limitações conhecidas: pacotes sem assinatura digital (o SmartScreen avisa no Windows); o AppImage usa o WebKitGTK do sistema; o projeto OAuth padrão do Google não é verificado (teto de 100 contas).
+- Limitações conhecidas: pacotes sem assinatura digital (o SmartScreen avisa no Windows); o AppImage usa o WebKitGTK do sistema; no Google Drive, o projeto próprio do usuário não é verificado, então o Google mostra o aviso de "app não verificado" no login.
 - macOS não é suportado.
 
 ## Brand Commitments

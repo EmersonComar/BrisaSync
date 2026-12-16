@@ -67,11 +67,11 @@ rclone ships inside every package: you don't need to install it separately.
 
 ## Status
 
-Runs on Linux (Flatpak, `.deb`, `.rpm`, Arch package, AppImage) and Windows. Current version: **1.2.0-rc.5** (release candidate).
+Runs on Linux (Flatpak, `.deb`, `.rpm`, Arch package, AppImage) and Windows. Current version: **1.2.0-rc.7** (release candidate).
 
 Known limitations:
 - packages are not code-signed, so SmartScreen warns on Windows;
 - the AppImage does not bundle WebKitGTK;
-- the default Google OAuth project is not verified yet: it is capped at 100 accounts and shows an "unverified app" warning. You can use your own Google Cloud credentials in Settings → Accounts & Advanced.
+- Google Drive accounts connect through a Google Cloud project of your own (the app walks you through creating it when you connect). Since that project is yours and unverified, Google shows an "unverified app" warning during sign-in; files still go straight between your computer and your account.
 
 Found a bug? [Open an issue](https://github.com/fabio-agreles/BrisaSync/issues). License: [MIT](LICENSE).

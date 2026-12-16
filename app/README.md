@@ -102,7 +102,7 @@ NODE_PATH=/caminho/do/node_modules node scripts/capture-previews.mjs
 ## Rodar
 
 Pré-requisitos para **desenvolver** no Linux: Node 22+, Rust 1.90+, `webkit2gtk-4.1`,
-`libappindicator3` e **rclone 1.75+** no `PATH` (ou `BRISASYNC_RCLONE=/caminho/rclone`).
+`libayatana-appindicator3` (pacote `libayatana-appindicator3-dev` no Debian/Ubuntu) e **rclone 1.76.1+** no `PATH` (ou `BRISASYNC_RCLONE=/caminho/rclone`).
 Os pacotes prontos (`.deb`, AppImage, Flatpak e o `.exe` do Windows) já trazem o
 rclone embutido.
 
@@ -147,7 +147,7 @@ Nomes com a versão `x.y.z` da tag (em pré-release, por exemplo `1.2.0-rc.5`):
 | Windows (portátil) | só local: `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/windows-portatil/BrisaSync-<versão>-windows-x64.zip` | `rclone.exe` ao lado do `BrisaSync.exe` |
 
 Todos os pacotes da Release, menos o portátil, saem do `.github/workflows/release.yml` a cada tag `v*` — o
-`.deb` de lá passa por `scripts/fix-deb.sh` e leva `LICENSE` em
+`.deb` de lá **não** passa por `scripts/fix-deb.sh` (ver “Metadados do `.deb`”) e leva `LICENSE` em
 `/usr/share/doc/brisasync/copyright`, ícones 32/128/256/512 e um `.desktop` com
 `Categories=Network;FileTransfer;`. O AppImage do CI sai menor (102,8 MB) porque o
 `appimagetool` do Ubuntu 22.04 comprime diferente do daqui.
@@ -167,18 +167,46 @@ npm run tauri:build      # ou: npx tauri build --bundles deb appimage
 
 ### Metadados do `.deb`
 
-O bundler do Tauri mescla as dependências que ele detecta com as declaradas e
-insere `libappindicator3-1` como dependência dura. Isso **quebra a instalação em
-distros novas** (Ubuntu 24.04+ não tem esse pacote; a biblioteca é carregada por
-`dlopen`). Por isso `scripts/fix-deb.sh` reescreve o `control`:
+A CLI do Tauri (`tauri_config_to_bundle_settings`, em `tauri-cli`) sempre
+acrescenta ao `Depends` do `.deb` `libwebkit2gtk-4.1-0`, `libgtk-3-0` e a lib de
+bandeja que o `pkg-config` achar na máquina de build — `libayatana-appindicator3-1`
+se houver `ayatana-appindicator3-0.1`, senão `libappindicator3-1` (no `.rpm`, o
+`Requires` equivalente: `libayatana-appindicator3.so.1()(64bit)` ou
+`libappindicator3.so.1()(64bit)`). Não há opção de configuração que tire essa lib
+do `Depends`. Até a 1.2.0-rc.7 o CI instalava `libappindicator3-dev`, e o `.deb`
+saía com `libappindicator3-1`, pacote que **não existe** no Debian 11+ nem no
+Ubuntu 24.04+ — o `apt install` falhava. O `tauri.conf.json` ainda declarava
+`libwebkit2gtk-4.1-0` e `libgtk-3-0`, que a CLI já põe, e o `Depends` saía repetido.
+
+Correção (a partir da 1.2.0-rc.8):
+
+- o `release.yml` instala só `libayatana-appindicator3-dev` (o que a documentação
+  do Tauri 2 indica), define `TAURI_LINUX_AYATANA_APPINDICATOR=true` e falha cedo se
+  o `pkg-config` achar `appindicator3-0.1`. O `.deb` do CI sai com
+  `Depends: libwebkit2gtk-4.1-0, libgtk-3-0, libayatana-appindicator3-1` (pacote
+  presente no Debian 11+ e no Ubuntu 20.04+) e o `.rpm` com
+  `libayatana-appindicator3.so.1()(64bit)`;
+- o `tauri.conf.json` não declara mais `depends`/`recommends` do `.deb` (eram só a
+  duplicata);
+- um passo no fim do job Linux confere o `Depends`/`Requires` dos pacotes gerados
+  e fica vermelho se `libappindicator3` voltar ou houver dependência repetida.
+
+O ideal seria a lib de bandeja ficar em `Recommends` (ela é carregada por `dlopen`
+e o app abre sem ela), mas isso exigiria reescrever o `.deb` **depois** que a CLI o
+assina para o atualizador — o `.sig` e o `latest.json` ficariam errados. Por isso o
+CI aceita a Ayatana como dependência dura.
+
+No build **local**, `npm run tauri:build` ainda roda `scripts/fix-deb.sh` no fim
+(`npm run deb:fix` aplica só a correção, sem reconstruir): ele tira a lib de bandeja
+do `Depends` e deixa `libayatana-appindicator3-1` em `Recommends`:
 
 ```
 Depends: libwebkit2gtk-4.1-0, libgtk-3-0
 Recommends: libayatana-appindicator3-1
 ```
 
-O script roda automaticamente no fim de `npm run tauri:build` (`npm run deb:fix`
-aplica só a correção, sem reconstruir).
+Esse `.deb` local não serve para o atualizador (a assinatura, se houver, deixa de
+conferir).
 
 Instalar o pacote:
 
@@ -687,9 +715,10 @@ escopo `drive` terminar.
   `sub/arquivo.txt`. Como `path1` é a nuvem e `path2` a pasta local, a linha
   “Queue copy to Path2” é um download e “Queue delete” no Path2 é uma exclusão
   vinda da nuvem.
-- **`Depends` duplicado no `.deb`**: o bundler mescla o autodetectado com o
-  configurado; `scripts/fix-deb.sh` normaliza e troca `libappindicator3-1` por
-  `Recommends`.
+- **`Depends` duplicado no `.deb`**: a CLI do Tauri soma o que ela detecta ao
+  configurado. Desde a 1.2.0-rc.8 o `tauri.conf.json` não declara mais `depends`, e
+  o CI compila com a Ayatana (ver “Metadados do `.deb`”); no build local,
+  `scripts/fix-deb.sh` ainda normaliza e passa a lib de bandeja para `Recommends`.
 - **Ícone da bandeja “voltando” para o ícone do app no Flatpak**: o `tray-icon`
   grava o PNG em `$XDG_RUNTIME_DIR/tray-icon`, mas dentro do Flatpak esse caminho é
   um tmpfs privado do sandbox — o painel, do lado de fora, não consegue ler o

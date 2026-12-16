@@ -68,11 +68,11 @@ O rclone vai dentro de todos os pacotes: não é preciso instalá-lo separadamen
 
 ## Estado
 
-Funciona em Linux (Flatpak, `.deb`, `.rpm`, pacote Arch, AppImage) e Windows. Versão atual: **1.2.0-rc.5** (versão candidata).
+Funciona em Linux (Flatpak, `.deb`, `.rpm`, pacote Arch, AppImage) e Windows. Versão atual: **1.2.0-rc.7** (versão candidata).
 
 Limitações conhecidas:
 - os pacotes não são assinados, então o SmartScreen avisa no Windows;
 - o AppImage não embute o WebKitGTK;
-- o projeto OAuth padrão do Google ainda não é verificado: aceita no máximo 100 contas e mostra o aviso de "app não verificado". Você pode usar suas próprias credenciais do Google Cloud em Ajustes → Contas e Avançado.
+- cada conta do Google Drive se conecta por um projeto do Google Cloud seu (o app guia a criação na hora de conectar). Como o projeto é seu e não é verificado, o Google mostra o aviso de "app não verificado" no login; os arquivos continuam indo direto entre o computador e a sua conta.
 
 Encontrou um problema? [Abra uma issue](https://github.com/fabio-agreles/BrisaSync/issues). Licença: [MIT](LICENSE).

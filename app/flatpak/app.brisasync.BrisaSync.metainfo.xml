@@ -4,7 +4,7 @@
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
   <name>BrisaSync</name>
-  <summary>Sincronize o Google Drive e o OneDrive com pastas deste computador</summary>
+  <summary>Sincronize Google Drive, OneDrive, Dropbox e Nextcloud com pastas deste computador</summary>
 
   <developer id="app.brisasync">
     <name>Equipe do BrisaSync</name>
@@ -12,13 +12,14 @@
 
   <description>
     <p>
-      BrisaSync mantém pastas do Google Drive e do OneDrive iguais às locais,
-      nos dois sentidos, com uma interface simples e clara. O motor de
-      sincronização é o rclone, que vem embutido no aplicativo.
+      BrisaSync mantém pastas deste computador em sincronização bidirecional
+      com Google Drive, OneDrive, Dropbox e Nextcloud, com uma interface
+      simples e clara. O motor de sincronização é o bisync do rclone, que vem
+      embutido no aplicativo.
     </p>
     <p>O que dá para fazer:</p>
     <ul>
-      <li>Várias contas de Google Drive e OneDrive em um só lugar</li>
+      <li>Várias contas de Google Drive, OneDrive, Dropbox e Nextcloud em um só lugar</li>
       <li>Escolher quais pastas da nuvem sincronizar, e com qual pasta local</li>
       <li>Acompanhar progresso, velocidade, atividade e conflitos em tempo real</li>
       <li>Resolver conflitos escolhendo a versão da nuvem, a local ou guardando as duas</li>
