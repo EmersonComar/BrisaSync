@@ -7,7 +7,8 @@
 //! Sem rclone o teste é pulado localmente, mas falha no CI (`CI` definido).
 
 use super::files::{
-    aplicar_no_disco, collect_conflict_files, espelhar_na_nuvem, plano_de_resolucao, ConflictSlot,
+    aplicar_no_disco, collect_conflict_files, espelhar_na_nuvem, filtro_do_tamanho, fs_do_tamanho,
+    plano_de_resolucao, ConflictSlot,
 };
 use super::parametros_do_bisync;
 use crate::rclone::Rclone;
@@ -1209,6 +1210,62 @@ async fn parar_tarefa_real_so_confirma_com_a_tarefa_terminada() {
         .map(|m| m.len())
         .unwrap_or(0);
     assert!(copiado < 20 * 1024 * 1024);
+
+    state.rclone.stop().await;
+    let _ = fs::remove_dir_all(&raiz);
+}
+
+/// Tamanho de pasta da aba Arquivos com o rclone real: o pedido mede a pasta
+/// aberta, não a conta inteira, e na raiz deixa a lixeira da nuvem de fora.
+#[tokio::test]
+async fn tamanho_da_pasta_mede_so_a_pasta_aberta() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI: rode scripts/fetch-rclone.sh"
+        );
+        eprintln!("rclone não encontrado: teste do tamanho de pasta pulado");
+        return;
+    }
+    let raiz = pasta_temporaria("tamanho");
+    let nuvem = raiz.join("nuvem");
+    escrever(&nuvem, "Docs/Sub/a.txt", "aaaa");
+    escrever(&nuvem, "Docs/b.txt", "bb");
+    escrever(&nuvem, "raiz.txt", "cccccccc");
+    escrever(
+        &nuvem,
+        ".brisasync-lixeira/p1/2026-12-16/x.txt",
+        "xxxxxxxxxxxxxxxx",
+    );
+    let conta = conta_de_teste("tamanho", &nuvem);
+
+    let state = crate::state::AppState::load(raiz.join("dados"));
+    state.rclone.ensure().await.expect("daemon do rclone");
+    let medir = |caminho: &'static str| {
+        let rclone = &state.rclone;
+        let conta = conta.clone();
+        async move {
+            let saida = rclone
+                .call(
+                    "operations/size",
+                    json!({
+                        "fs": fs_do_tamanho(&conta, caminho),
+                        "_filter": { "FilterRule": filtro_do_tamanho("drive", caminho) },
+                    }),
+                    Duration::from_secs(30),
+                )
+                .await
+                .expect("operations/size");
+            (
+                saida["count"].as_u64().unwrap(),
+                saida["bytes"].as_u64().unwrap(),
+            )
+        }
+    };
+    assert_eq!(medir("Docs/Sub").await, (1, 4));
+    assert_eq!(medir("/Docs/").await, (2, 6));
+    // Raiz: tudo menos a lixeira da nuvem.
+    assert_eq!(medir("").await, (3, 14));
 
     state.rclone.stop().await;
     let _ = fs::remove_dir_all(&raiz);

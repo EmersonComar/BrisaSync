@@ -31,6 +31,13 @@ pub(crate) fn filtro_do_tamanho(provider: &str, caminho: &str) -> Vec<String> {
     regras
 }
 
+/// `fs` do `operations/size` de uma pasta da conta. O rclone só lê `fs` nessa
+/// chamada (um `remote` à parte é ignorado e mediria a conta inteira), então o
+/// caminho vai junto: `conta:Docs/Sub`.
+pub(crate) fn fs_do_tamanho(account: &str, caminho: &str) -> String {
+    format!("{account}:{}", caminho.trim_matches('/'))
+}
+
 /// Tira da listagem da raiz da conta o que a sincronização já deixa de fora: o
 /// Cofre Pessoal do OneDrive (a API bloqueia a pasta e ela só confundiria) e a
 /// lixeira da nuvem do app (`.brisasync-lixeira`), em qualquer provedor — assim
@@ -403,8 +410,7 @@ pub async fn folder_size(
                 geracao,
                 "operations/size",
                 json!({
-                    "fs": format!("{account}:"),
-                    "remote": path.trim_matches('/'),
+                    "fs": fs_do_tamanho(&account, &path),
                     "_async": true,
                     "_filter": { "FilterRule": filtro_do_tamanho(&provider, &path) },
                 }),
@@ -2250,6 +2256,9 @@ mod tests {
         assert!(filtro_do_tamanho("onedrive", "/").contains(&"- /Personal Vault/**".to_string()));
         assert!(filtro_do_tamanho("onedrive", "/").contains(&"- /Cofre Pessoal/**".to_string()));
         assert!(filtro_do_tamanho("drive", "Docs").is_empty());
+        assert_eq!(fs_do_tamanho("gd", "/Docs/Sub/"), "gd:Docs/Sub");
+        assert_eq!(fs_do_tamanho("gd", "/"), "gd:");
+        assert_eq!(fs_do_tamanho("gd", ""), "gd:");
     }
 
     #[test]
