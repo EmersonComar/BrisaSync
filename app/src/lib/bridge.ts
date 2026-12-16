@@ -16,6 +16,7 @@ import type {
   UpdateInfo,
 } from "./types";
 import { demoBackend } from "./demo";
+import { t } from "./i18n";
 
 export const isDesktop =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -219,7 +220,7 @@ export function errorMessage(error: unknown): string {
   if (error && typeof error === "object" && "message" in error) {
     return String((error as { message: unknown }).message);
   }
-  return "Algo deu errado.";
+  return t("Algo deu errado.");
 }
 
 /// Código de erro legível por máquina enviado pelo backend (`AppError.code`),
