@@ -90,7 +90,9 @@ describe("Folders: botão Sincronizar", () => {
 });
 
 describe("Folders: toasts só depois do salvamento", () => {
-  function montarComUpdate(onUpdate: (p: Profile, mensagem?: string) => Promise<boolean>) {
+  function montarComUpdate(
+    onUpdate: (p: Pick<Profile, "id"> & Partial<Profile>, mensagem?: string) => Promise<boolean>,
+  ) {
     const notify = vi.fn();
     render(
       <Folders

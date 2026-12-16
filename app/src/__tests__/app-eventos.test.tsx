@@ -487,6 +487,52 @@ describe("useProfiles.updateProfile", () => {
   });
 });
 
+describe("useProfiles.updateProfile: edições seguidas da mesma pasta", () => {
+  it("duas alterações rápidas não desfazem uma à outra", async () => {
+    const { result } = renderHook(() => useProfiles(vi.fn(), vi.fn()));
+    const p = perfil("p1", { syncIntervalMin: null });
+    act(() => result.current.setProfiles([p]));
+    // O backend devolve o que recebeu, mas só quando o teste libera.
+    const pendentes: Array<() => void> = [];
+    api.updateProfile.mockImplementation(
+      (enviado: Profile) => new Promise((r) => pendentes.push(() => r(enviado))),
+    );
+    let a!: Promise<boolean>;
+    let b!: Promise<boolean>;
+    act(() => {
+      // Interruptor e intervalo, como a tela Pastas manda: só o campo alterado.
+      a = result.current.updateProfile({ id: "p1", enabled: false });
+      b = result.current.updateProfile({ id: "p1", syncIntervalMin: 15 });
+    });
+    for (let i = 0; i < 2; i++) {
+      await waitFor(() => expect(pendentes).toHaveLength(1));
+      await act(async () => {
+        pendentes.shift()?.();
+      });
+    }
+    await act(async () => {
+      await Promise.all([a, b]);
+    });
+    expect(api.updateProfile).toHaveBeenCalledTimes(2);
+    expect(api.updateProfile.mock.calls[1][0]).toMatchObject({ enabled: false, syncIntervalMin: 15 });
+    expect(result.current.profiles[0]).toMatchObject({ enabled: false, syncIntervalMin: 15 });
+  });
+
+  it("alteração parcial preserva o que o backend atualizou depois (ex.: lastSync)", async () => {
+    const { result } = renderHook(() => useProfiles(vi.fn(), vi.fn()));
+    act(() => result.current.setProfiles([perfil("p1", { lastSync: 1 })]));
+    // Uma releitura trouxe a pasta mais nova enquanto o modal estava aberto.
+    act(() => result.current.setProfiles([perfil("p1", { lastSync: 99 })]));
+    api.updateProfile.mockImplementation(async (enviado: Profile) => enviado);
+    await act(async () => {
+      await result.current.updateProfile({ id: "p1", excludedFolders: ["Fotos"] });
+    });
+    expect(api.updateProfile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ lastSync: 99, excludedFolders: ["Fotos"], remotePath: "Pasta-p1" }),
+    );
+  });
+});
+
 describe("pasta já sincronizando (pasta_sincronizando)", () => {
   const ocupada = { code: "pasta_sincronizando", message: "Essa pasta já está sincronizando." };
 

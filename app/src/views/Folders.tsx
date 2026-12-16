@@ -32,7 +32,8 @@ export function Folders({
   profiles: Profile[];
   accounts: Account[];
   onAddFolder: () => void;
-  onUpdate: (profile: Profile, mensagem?: string) => Promise<boolean>;
+  // Só os campos alterados (e o id): quem grava parte da versão mais recente.
+  onUpdate: (alteracao: Pick<Profile, "id"> & Partial<Profile>, mensagem?: string) => Promise<boolean>;
   onDelete: (id: string) => void;
   onSync: (id: string, resync?: boolean, force?: boolean) => void;
   /** Pastas com rodada em andamento, de `snapshot.runningProfiles`. */
@@ -83,7 +84,7 @@ export function Folders({
         marcado: (profile.syncIntervalMin ?? null) === opcao.valor,
         aoEscolher: () => {
           void onUpdate(
-            { ...profile, syncIntervalMin: opcao.valor },
+            { id: profile.id, syncIntervalMin: opcao.valor },
             t("Intervalo da pasta salvo."),
           );
         },
@@ -301,7 +302,7 @@ export function Folders({
                   aria-checked={profile.enabled}
                   title={profile.enabled ? t("Desativar") : t("Ativar")}
                   aria-label={profile.enabled ? t("Desativar pasta") : t("Ativar pasta")}
-                  onClick={() => void onUpdate({ ...profile, enabled: !profile.enabled })}
+                  onClick={() => void onUpdate({ id: profile.id, enabled: !profile.enabled })}
                 />
                 <MenuAcoes
                   rotulo={t("Mais ações de {pasta}", {
@@ -440,7 +441,7 @@ export function Folders({
             // O aviso só vale depois que o backend aceitou; se falhar, o erro já
             // apareceu e a janela fica aberta para tentar de novo.
             const salvou = await onUpdate(
-              { ...selecting, excludedFolders },
+              { id: selecting.id, excludedFolders },
               t("Seleção salva. A próxima sincronização aplicará os filtros."),
             );
             if (salvou) setSelecting(null);

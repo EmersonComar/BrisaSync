@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { api, errorCode, errorMessage } from "../lib/bridge";
 import { t as tr } from "../lib/i18n";
 import type { Profile, Snapshot } from "../lib/types";
@@ -10,6 +10,12 @@ export function useProfiles(
   setSnapshot: (snapshot: Snapshot) => void,
 ) {
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  // Lista mais recente, sem esperar o próximo desenho: edições em fila partem
+  // do que o backend acabou de confirmar.
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
+  // Uma edição por pasta de cada vez (`update_profile` grava o perfil inteiro).
+  const filaDeEdicao = useRef(new Map<string, Promise<unknown>>());
 
   const refreshProfiles = useCallback(async () => {
     setProfiles(await api.listProfiles());
@@ -30,30 +36,46 @@ export function useProfiles(
 
   // Devolve se o backend aceitou a alteração, para a tela só fechar o que
   // editava quando deu certo. `mensagem` troca o aviso de sucesso.
+  // Recebe só os campos alterados (e o `id`): o perfil enviado é montado sobre a
+  // versão mais recente da pasta, na vez da edição. Assim duas edições rápidas
+  // (interruptor + intervalo) ou um modal aberto há tempo não desfazem uma à
+  // outra nem devolvem campos antigos (lastSync, lastError...).
   const updateProfile = useCallback(
-    async (profile: Profile, mensagem?: string): Promise<boolean> => {
-      try {
-        const updated = await api.updateProfile(profile);
-        const antes = profiles.find((item) => item.id === updated.id);
-        setProfiles((items) =>
-          items.map((item) => (item.id === updated.id ? updated : item)),
-        );
-        notify(
-          mensagem ??
-            (antes && antes.enabled === updated.enabled
-              ? tr("Alterações salvas.")
-              : updated.enabled
-                ? tr("Pasta ativada.")
-                : tr("Pasta desativada.")),
-          "ok",
-        );
-        return true;
-      } catch (cause) {
-        notify(errorMessage(cause), "error");
-        return false;
-      }
+    (alteracao: Pick<Profile, "id"> & Partial<Profile>, mensagem?: string): Promise<boolean> => {
+      const id = alteracao.id;
+      const anterior = filaDeEdicao.current.get(id) ?? Promise.resolve();
+      const vez = anterior.then(async (): Promise<boolean> => {
+        const antes = profilesRef.current.find((item) => item.id === id);
+        try {
+          const updated = await api.updateProfile({ ...antes, ...alteracao } as Profile);
+          profilesRef.current = profilesRef.current.map((item) =>
+            item.id === updated.id ? updated : item,
+          );
+          setProfiles((items) =>
+            items.map((item) => (item.id === updated.id ? updated : item)),
+          );
+          notify(
+            mensagem ??
+              (antes && antes.enabled === updated.enabled
+                ? tr("Alterações salvas.")
+                : updated.enabled
+                  ? tr("Pasta ativada.")
+                  : tr("Pasta desativada.")),
+            "ok",
+          );
+          return true;
+        } catch (cause) {
+          notify(errorMessage(cause), "error");
+          return false;
+        }
+      });
+      filaDeEdicao.current.set(id, vez);
+      void vez.finally(() => {
+        if (filaDeEdicao.current.get(id) === vez) filaDeEdicao.current.delete(id);
+      });
+      return vez;
     },
-    [notify, profiles],
+    [notify],
   );
 
   const deleteProfile = useCallback(
