@@ -551,6 +551,12 @@ describe("Conflitos: lixeira e textos", () => {
     await waitFor(() => expect(aviso).toHaveBeenCalledTimes(1));
   });
 
+  it("Conflitos: falha na leitura é anunciada (role=alert)", async () => {
+    vi.spyOn(api, "scanConflicts").mockRejectedValue(new Error("falhou a varredura"));
+    render(<Conflicts notify={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("falhou a varredura");
+  });
+
   it("Conflitos não mostra mais a seção da lixeira", async () => {
     vi.spyOn(api, "scanConflicts").mockResolvedValue([]);
     const lista = vi.spyOn(api, "listTrash").mockResolvedValue([item] as never);
@@ -630,7 +636,7 @@ describe("Conflitos: lixeira e textos", () => {
     vi.spyOn(api, "restoreTrashItem").mockResolvedValue("/tmp/demonstracao/velho.txt");
     const conta = vi.fn();
     render(<Trash notify={vi.fn()} onCountChange={conta} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Restaurar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Restaurar / }));
     await waitFor(() => expect(conta).toHaveBeenLastCalledWith(0));
     expect(conta).toHaveBeenCalledWith(1);
   });

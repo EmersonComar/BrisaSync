@@ -615,6 +615,7 @@ function SelectiveSyncModal({
                   disabled={!checked}
                   onClick={() => setSubPath(relPath)}
                   title={dir.name}
+                  aria-label={t("Abrir {pasta}", { pasta: dir.name })}
                 >
                   <Icon name="chevron-right" size={14} />
                 </button>

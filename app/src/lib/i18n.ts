@@ -125,6 +125,8 @@ const EN: Record<string, string> = {
   "Algo deu errado.": "Something went wrong.",
   "Ver guia ilustrado": "View illustrated guide",
   "Precisa de ajuda para criar as chaves?": "Need help creating the keys?",
+  "Restaurar {arquivo}": "Restore {arquivo}",
+  "Abrir {pasta}": "Open {pasta}",
   "Escolha a pasta para restaurar": "Choose folder to restore to",
   "Restaurado para {caminho}": "Restored to {caminho}",
   "Lixeira esvaziada.": "Trash emptied.",

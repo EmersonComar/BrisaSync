@@ -26,3 +26,27 @@ describe("Trash: esvaziar a lixeira", () => {
     expect(notify).not.toHaveBeenCalledWith("Lixeira esvaziada.", "ok");
   });
 });
+
+describe("Trash: botão Restaurar", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("cada botão diz qual arquivo restaura e fica desligado enquanto restaura", async () => {
+    const a = { id: "t1", name: "a.txt", relativePath: "x", size: 1, deletedAt: Date.now() };
+    const b = { id: "t2", name: "b.txt", relativePath: "y", size: 1, deletedAt: Date.now() };
+    vi.spyOn(api, "listTrash").mockResolvedValue([a, b] as never);
+    let liberar: (v: string) => void = () => undefined;
+    const restaurar = vi
+      .spyOn(api, "restoreTrashItem")
+      .mockImplementation(() => new Promise<string>((r) => (liberar = r)));
+    render(<Trash notify={vi.fn()} onCountChange={vi.fn()} />);
+    const botaoA = await screen.findByRole("button", { name: "Restaurar a.txt" });
+    expect(screen.getByRole("button", { name: "Restaurar b.txt" })).toBeEnabled();
+    fireEvent.click(botaoA);
+    await waitFor(() => expect(botaoA).toBeDisabled());
+    fireEvent.click(botaoA);
+    expect(restaurar).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Restaurar b.txt" })).toBeEnabled();
+    liberar("/tmp/demonstracao/a.txt");
+    await waitFor(() => expect(botaoA).toBeEnabled());
+  });
+});

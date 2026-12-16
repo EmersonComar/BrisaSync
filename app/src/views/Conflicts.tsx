@@ -113,7 +113,7 @@ export function Conflicts({
       </div>
 
       {error ? (
-        <div className="banner danger" style={{ marginBottom: 14 }}>
+        <div className="banner danger" role="alert" style={{ marginBottom: 14 }}>
           <Icon name="alert" size={16} />
           {error}
         </div>

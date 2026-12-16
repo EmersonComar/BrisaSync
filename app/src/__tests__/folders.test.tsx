@@ -267,3 +267,16 @@ describe("Folders: erro de autorização", () => {
     expect(screen.queryByText(/tenta de novo na próxima/)).toBeNull();
   });
 });
+
+describe("Folders: subpastas acessíveis", () => {
+  it("o botão de entrar na subpasta tem nome próprio, diferente do checkbox", async () => {
+    vi.spyOn(api, "listRemote").mockResolvedValue([
+      { name: "Fotos", path: "Documentos/Fotos", isDir: true, size: 0, modified: null },
+    ] as never);
+    montar({ ...base, lastError: null });
+    abrirMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Escolher subpastas" }));
+    expect(await screen.findByRole("checkbox", { name: "Fotos" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Abrir Fotos" })).toBeInTheDocument();
+  });
+});

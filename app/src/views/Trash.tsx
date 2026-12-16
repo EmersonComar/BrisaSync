@@ -28,6 +28,8 @@ export function Trash({
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [confirmarEsvaziar, setConfirmarEsvaziar] = useState(false);
+  // Itens com seletor de pasta ou restauração em curso: um segundo clique não abre outro diálogo.
+  const [restaurando, setRestaurando] = useState<Set<string>>(() => new Set());
 
   const loadTrash = useCallback(async () => {
     try {
@@ -57,21 +59,28 @@ export function Trash({
 
   const restoreItem = useCallback(
     async (item: TrashItem) => {
-      let dest = "/tmp/demonstracao";
-      if (isDesktop) {
-        const picked = await open({
-          directory: true,
-          title: t("Escolha a pasta para restaurar"),
-        });
-        if (typeof picked !== "string") return;
-        dest = picked;
-      }
+      setRestaurando((atual) => new Set(atual).add(item.id));
       try {
+        let dest = "/tmp/demonstracao";
+        if (isDesktop) {
+          const picked = await open({
+            directory: true,
+            title: t("Escolha a pasta para restaurar"),
+          });
+          if (typeof picked !== "string") return;
+          dest = picked;
+        }
         const restored = await api.restoreTrashItem(item.id, dest);
         notify(t("Restaurado para {caminho}", { caminho: restored }), "ok");
         await loadTrash();
       } catch (cause) {
         notify(errorMessage(cause), "error");
+      } finally {
+        setRestaurando((atual) => {
+          const novo = new Set(atual);
+          novo.delete(item.id);
+          return novo;
+        });
       }
     },
     [loadTrash, notify, t],
@@ -171,7 +180,12 @@ export function Trash({
                       .join(" · ")}
                   </div>
                 </div>
-                <button className="btn sm ghost" onClick={() => void restoreItem(item)}>
+                <button
+                  className="btn sm ghost"
+                  onClick={() => void restoreItem(item)}
+                  disabled={restaurando.has(item.id)}
+                  aria-label={t("Restaurar {arquivo}", { arquivo: item.name })}
+                >
                   <Icon name="download" size={13} />
                   {t("Restaurar")}
                 </button>
