@@ -14,6 +14,14 @@ export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = {
   versao: "1.2.0",
   candidatas: [
     {
+      versao: "1.2.0-rc.7",
+      data: "2026-12-15",
+      texto: {
+        pt: "Motor de sincronização atualizado para o rclone 1.76.1, exigido pelo OneDrive for Business e pelo SharePoint a partir de abril de 2027, com correções nos conflitos e de segurança.",
+        en: "Sync engine updated to rclone 1.76.1, required by OneDrive for Business and SharePoint from April 2027, with conflict and security fixes.",
+      },
+    },
+    {
       versao: "1.2.0-rc.6",
       data: "2026-12-15",
       texto: {
