@@ -28,7 +28,7 @@ for tool in clang llvm-rc llvm-lib; do
 done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-rclone_version="${1:-1.75.2}"
+rclone_version="${1:-1.76.1}"
 recursos="$root/src-tauri/resources"
 rclone_exe="$recursos/rclone.exe"
 alvo="x86_64-pc-windows-msvc"

@@ -6,7 +6,7 @@ e são baixados na hora do build pela versão fixada:
 
 ```bash
 app/scripts/fetch-rclone.sh            # Linux + Windows
-app/scripts/fetch-rclone.sh 1.75.2 linux
+app/scripts/fetch-rclone.sh 1.76.1 linux
 ```
 
 O `tauri.conf.json` (Linux) e o `tauri.windows.conf.json` apontam para estes

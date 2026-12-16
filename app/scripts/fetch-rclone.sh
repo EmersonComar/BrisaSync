@@ -14,15 +14,15 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-versao="${1:-1.75.2}"
+versao="${1:-1.76.1}"
 alvo="${2:-todos}"
 recursos="${BRISASYNC_RESOURCES:-$root/src-tauri/resources}"
 mkdir -p "$recursos"
 
-# SHA256 dos zips oficiais do rclone v1.75.2.
+# SHA256 dos zips oficiais do rclone v1.76.1.
 declare -A sha_fixado=(
-  [1.75.2-linux-amd64]=349ac8fba6ff65d6247043f1750cdcb518ec5d500ef91463a10d37c0ccdf3702
-  [1.75.2-windows-amd64]=8a9db2bad1dc79a65b3348fd857069598e2aab7cf4d118b77b1df23055aff818
+  [1.76.1-linux-amd64]=76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+  [1.76.1-windows-amd64]=dd427474e0cdb8bf1461c742340c893f153ec7bede92e5c1c80659248ec1dfa8
 )
 
 sha256_de() { sha256sum "$1" | cut -d' ' -f1; }

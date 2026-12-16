@@ -65,8 +65,8 @@ ignora `node_modules`, `dist`, `src-tauri/target`, `src-tauri/gen`,
    `libayatana-appindicator`. Sem isso a bandeja não funciona no sandbox: o
    `tray-icon` do Tauri carrega `libayatana-appindicator3.so.1` via `dlopen` em
    tempo de execução (o build passa, o ícone não aparece).
-2. **rclone v1.75.2** a partir do tarball oficial (sha256 fixo), com as dependências
-   Go vendorizadas (`rclone-sources.json` + `modules.txt`), `CGO_ENABLED=0`,
+2. **rclone v1.76.1** a partir do tarball oficial (sha256 fixo), com as dependências
+   Go do `rclone-v1.76.1-vendor.tar.gz` oficial (sha256 fixo), `CGO_ENABLED=0`,
    `GOFLAGS=-mod=vendor`, instalado em `/app/bin/rclone`. O app o encontra por
    `BRISASYNC_RCLONE=/app/bin/rclone` (finish-arg).
 3. **BrisaSync**: `npm ci --offline` + `npm run build` (Vite) e
@@ -84,23 +84,23 @@ ignora `node_modules`, `dist`, `src-tauri/target`, `src-tauri/gen`,
 ## Build offline (vendorização)
 
 O Flathub constrói **sem rede**: nenhuma etapa pode baixar crates, pacotes npm ou
-módulos Go. As dependências viajam como fontes no manifesto, em quatro arquivos
-gerados (versionados neste diretório, ~470 KB no total):
+módulos Go. As dependências viajam como fontes no manifesto: dois arquivos
+gerados (versionados neste diretório) e o tarball de vendor que o próprio rclone
+publica:
 
 | Arquivo | Origem | Conteúdo |
 | --- | --- | --- |
 | `cargo-sources.json` (262 KB, 963 fontes) | `flatpak-cargo-generator.py src-tauri/Cargo.lock` | cada crate em `vendor/cargo/vendor/<crate>` com seu `.cargo-checksum.json` + config apontando `[source.vendored-sources]` |
 | `node-sources.json` (75 KB, 128 fontes) | `flatpak-node-generator npm app/package-lock.json` | tarballs npm dentro de `flatpak-node/npm-cache/_cacache` (cache do npm) + cabeçalhos do Node do SDK |
-| `rclone-sources.json` (75 KB, 274 fontes) | `flatpak-go-mod -json` (dentro do SDK golang) | `go.mod`-equivalente: `vendor/modules.txt` + 273 zips de `proxy.golang.org` extraídos no `vendor/` |
-| `modules.txt` (65 KB, 1743 linhas) | `CGO_ENABLED=0 go mod vendor` no rclone 1.75.2 | o `vendor/modules.txt` completo |
+| `rclone-v1.76.1-vendor.tar.gz` (fonte `archive` no manifesto, `dest: vendor`) | publicado pelo rclone em cada versão e listado no `SHA256SUMS` assinado | o `vendor/` completo, com `modules.txt` |
 
-No manifesto eles entram como **strings** na lista `sources` — o flatpak-builder
-expande o JSON e mescla as fontes:
+No manifesto os JSON gerados entram como **strings** na lista `sources` — o
+flatpak-builder expande o JSON e mescla as fontes. O rclone usa dois `archive`:
 
 ```json
 "sources": [
-  { "type": "archive", "url": "https://downloads.rclone.org/v1.75.2/rclone-v1.75.2.tar.gz", "sha256": "fa64…eb67" },
-  "rclone-sources.json"
+  { "type": "archive", "url": "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1.tar.gz", "sha256": "94a4…6f2" },
+  { "type": "archive", "url": "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-vendor.tar.gz", "sha256": "ced1…e9e", "dest": "vendor" }
 ]
 ```
 
@@ -136,31 +136,22 @@ python3 app/flatpak-builder-tools/cargo/flatpak-cargo-generator.py \
 flatpak-node-generator npm ./package-lock.json -o flatpak/node-sources.json
 ```
 
-Para o rclone só é preciso mexer quando a **versão** mudar:
+Para o rclone só é preciso mexer quando a **versão** mudar: troque a versão no
+`-ldflags` e nas duas URLs, e os dois `sha256` pelos do
+`https://downloads.rclone.org/v<versão>/SHA256SUMS` (assinado; confira com
+`gpg --verify` e a chave do rclone). Não há arquivo a regenerar.
 
-```bash
-# dentro do SDK golang
-flatpak run --user --command=sh --devel org.gnome.Sdk//50
-#  >>> instale flatpak-go-mod e rode sobre o rclone extraído
-go install github.com/dennwc/flatpak-go-mod@main
-cd rclone-v1.75.2 && CGO_ENABLED=0 go mod vendor
-flatpak-go-mod -json -o rclone-sources.json .
-cp vendor/modules.txt .
-```
-
-O `go mod vendor` **sem `CGO_ENABLED=0`** falha em módulos que dependem de cgo, e o
-`modules.txt` gerado pelo `flatpak-go-mod` sai incompleto (800 linhas em vez de
-1743): o `go build -mod=vendor` então para com
-`github.com/pkg/errors@v0.9.1: is explicitly required in go.mod, but not marked as
-explicit in vendor/modules.txt`. Use o `modules.txt` do próprio `go mod vendor`.
+Até o rclone 1.75.2 o vendor era gerado aqui com `flatpak-go-mod`
+(`rclone-sources.json` + `modules.txt`), e o `modules.txt` desse gerador saía
+incompleto (800 linhas em vez de 1743), o que quebrava o `go build -mod=vendor`. O
+tarball oficial elimina esse passo.
 
 ### Detalhes do rclone vendorizado
 
-- `-ldflags '-s -w -X github.com/rclone/rclone/fs.Version=v1.75.2'` fixa a versão:
-  sem isso o binário se apresenta como `v1.75.2-DEV` (é o que aparece no rodapé da
+- `-ldflags '-s -w -X github.com/rclone/rclone/fs.Version=v1.76.1'` fixa a versão:
+  sem isso o binário se apresenta como `v1.76.1-DEV` (é o que aparece no rodapé da
   barra lateral do app).
-- `GOBIN`/`GOPATH` apontam para `/app/bin` e `/run/build/rclone/go`; o
-  `modules.txt` também funciona como cache de build dentro do sandbox.
+- `GOBIN`/`GOPATH` apontam para `/app/bin` e `/run/build/rclone/go`.
 - O binário final fica em **84 MB** (`/app/bin/rclone`); é o preço de compilar o
   rclone com todos os backends. Compilar só `drive`/`onedrive` economizaria ~40 MB,
   mas exigiria manter uma lista de tags (`-tags "drive onedrive"`).

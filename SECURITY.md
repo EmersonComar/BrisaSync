@@ -25,7 +25,7 @@ Você será avisado quando a correção sair e, se quiser, será creditado na no
 
 ## O que está no escopo
 
-- O aplicativo e o motor de sincronização embutido (rclone 1.75.2).
+- O aplicativo e o motor de sincronização embutido (rclone 1.76.1).
 - O fluxo de autorização (OAuth) do próprio app: `login_google.rs`, `login_microsoft.rs`, `login_dropbox.rs`, `login_comum.rs` e `oauth.rs`.
 - O armazenamento local de credenciais (`rclone.conf`, `0600`) e dos ajustes.
 - Os pacotes publicados nas Releases (instalador NSIS `.exe` do Windows, `.deb`, `.rpm`, AppImage, Flatpak e pacote Arch `.pkg.tar.zst`) e os scripts de build.
@@ -76,7 +76,7 @@ You will be told when the fix ships and, if you want, credited in the release no
 
 ### In scope
 
-- The app and its bundled sync engine (rclone 1.75.2).
+- The app and its bundled sync engine (rclone 1.76.1).
 - The app's own OAuth flows: `login_google.rs`, `login_microsoft.rs`, `login_dropbox.rs`, `login_comum.rs`, and `oauth.rs`.
 - Local storage of credentials (`rclone.conf`, `0600`) and settings.
 - The packages published in Releases (Windows NSIS `.exe`, `.deb`, `.rpm`, AppImage, Flatpak, and the Arch `.pkg.tar.zst`) and the build scripts.

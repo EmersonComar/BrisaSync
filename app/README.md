@@ -123,7 +123,7 @@ npm run dev            # http://localhost:1420
 npm run tauri:dev
 
 # 3) baixar o rclone que vai embutido (~82 MB; não fica no repositório)
-scripts/fetch-rclone.sh            # ou: scripts/fetch-rclone.sh 1.75.2 linux
+scripts/fetch-rclone.sh            # ou: scripts/fetch-rclone.sh 1.76.1 linux
 
 # 4) empacotar (.deb e AppImage)
 npm run tauri:build
@@ -277,8 +277,8 @@ flatpak run app.brisasync.BrisaSync
 ```
 
 O build é **offline**: crates (`cargo-sources.json`), pacotes npm
-(`node-sources.json`) e módulos Go do rclone (`rclone-sources.json` +
-`modules.txt`) viajam como fontes no manifesto, e as etapas rodam com
+(`node-sources.json`) e módulos Go do rclone (o `rclone-v<versão>-vendor.tar.gz`
+oficial) viajam como fontes no manifesto, e as etapas rodam com
 `cargo --offline`, `npm ci --offline` e `go build -mod=vendor` — é o que o Flathub
 exige. Para construir do zero, regenerar os arquivos vendorizados e ver as
 pendências (`$HOME` apenas, `aarch64`, metainfo), veja
@@ -326,7 +326,7 @@ Rust (src-tauri/src/)
   ├─ rclone.rs     sobe/gerencia `rclone rcd` em porta loopback
   └─ state.rs      perfis, atividade e ajustes em JSON
   ↕ HTTP JSON local (127.0.0.1)
-rclone 1.75 (rcd)  → sync/bisync, operations/list, core/stats, job/*
+rclone 1.76 (rcd)  → sync/bisync, operations/list, core/stats, job/*
 ```
 
 Cada pasta é um par `conta:caminho ←→ pasta local`. O app usa `sync/bisync` com
@@ -620,8 +620,9 @@ escopo `drive` terminar.
 - **`modules.txt` do `flatpak-go-mod` sai incompleto**: no rclone 1.75.2 ele gerou
   800 linhas em vez de 1743 e o `go build -mod=vendor` parou em
   `is explicitly required in go.mod, but not marked as explicit in
-  vendor/modules.txt`. Use o `vendor/modules.txt` produzido pelo próprio
-  `CGO_ENABLED=0 go mod vendor`.
+  vendor/modules.txt`. Desde o rclone 1.76.1 o manifesto usa o
+  `rclone-v<versão>-vendor.tar.gz` publicado pelo próprio rclone (listado no
+  `SHA256SUMS` assinado), que já traz o `vendor/` completo.
 - **Bisync pela API RC não devolve estatísticas**: `sync/bisync` responde com
   `basePath/listing1/listing2/output/session/workDir` — sem `bytes`, `deletes` nem
   `renames`. Para saber se a verificação automática moveu algo é preciso ler o log

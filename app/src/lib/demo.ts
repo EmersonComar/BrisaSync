@@ -223,7 +223,7 @@ class DemoBackend {
     await delay();
     return {
       available: true,
-      version: "v1.75.2",
+      version: "v1.76.1",
       binary: "/usr/bin/rclone",
       accounts: this.accounts.length,
     };

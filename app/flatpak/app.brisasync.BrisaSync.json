@@ -52,17 +52,22 @@
       },
       "build-commands": [
         "mkdir -p /app/bin",
-        "go build -mod=vendor -trimpath -ldflags '-s -w -X github.com/rclone/rclone/fs.Version=v1.75.2' -o rclone .",
+        "go build -mod=vendor -trimpath -ldflags '-s -w -X github.com/rclone/rclone/fs.Version=v1.76.1' -o rclone .",
         "install -Dm755 rclone /app/bin/rclone",
         "rclone version | head -1"
       ],
       "sources": [
         {
           "type": "archive",
-          "url": "https://downloads.rclone.org/v1.75.2/rclone-v1.75.2.tar.gz",
-          "sha256": "fa64537e7276196310dbb0bcea6330f03b40e5790197b88f14cce6a19f40eb67"
+          "url": "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1.tar.gz",
+          "sha256": "94a46df7e1d2ba67c0d7f55e00906f70da14010a449507df8c6b85d59a6fb6f2"
         },
-        "rclone-sources.json"
+        {
+          "type": "archive",
+          "url": "https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-vendor.tar.gz",
+          "sha256": "ced1d4ebbdd66e402fb1fa14c1b7f27f04b0c24d0dcdc494fb64812c8274fe9e",
+          "dest": "vendor"
+        }
       ]
     },
     {
