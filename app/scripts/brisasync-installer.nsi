@@ -14,7 +14,7 @@ Unicode True
 
 !define APP_NAME "BrisaSync"
 !define APP_PUBLISHER "BrisaSync"
-!define APP_URL "https://fabio-agreles.github.io/BrisaSync/"
+!define APP_URL "https://brisasync.com.br/"
 !define APP_EXE "BrisaSync.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 
