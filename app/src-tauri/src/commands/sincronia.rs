@@ -1752,12 +1752,81 @@ pub(crate) fn canonico_do_bisync(caminho: &str) -> String {
         .collect()
 }
 
-/// Nome que o bisync dá aos arquivos de trabalho do par (listas e trava `.lck`).
+/// O `StripHexString` do rclone: tira o primeiro trecho `{…}` (o sufixo que o
+/// rclone põe no nome de um remote com opções na linha de comando). Como no
+/// rclone, vale o primeiro `{` e o primeiro `}`, e só se o `}` vier depois.
+fn sem_trecho_entre_chaves(nome: &str) -> String {
+    match (nome.find('{'), nome.find('}')) {
+        (Some(abre), Some(fecha)) if fecha > abre => {
+            format!("{}{}", &nome[..abre], &nome[fecha + 1..])
+        }
+        _ => nome.to_string(),
+    }
+}
+
+/// Junta `partes` sem `.` nem vazios e resolvendo `..` no próprio texto, como
+/// o `filepath.Clean` do Go (num caminho absoluto, `..` na raiz some).
+fn partes_limpas<'a>(partes: impl Iterator<Item = &'a str>, absoluto: bool) -> Vec<&'a str> {
+    let mut limpas: Vec<&str> = Vec::new();
+    for parte in partes {
+        match parte {
+            "" | "." => {}
+            ".." if limpas.last().is_some_and(|ultima| *ultima != "..") => {
+                limpas.pop();
+            }
+            ".." if absoluto => {}
+            outra => limpas.push(outra),
+        }
+    }
+    limpas
+}
+
+/// O caminho local como o rclone o põe no nome da sessão (`FsPath` do backend
+/// local): limpo de `.`/`..`/barras repetidas e, no Windows, com as barras
+/// invertidas e o prefixo `\\?\` tirado — um caminho de rede `\\srv\share`
+/// vira `UNC\srv\share`, porque o rclone o converte em `\\?\UNC\srv\share`.
+pub(crate) fn caminho_local_como_o_rclone(caminho: &str, windows: bool) -> String {
+    if !windows {
+        let absoluto = caminho.starts_with('/');
+        let limpo = partes_limpas(caminho.split('/'), absoluto).join("/");
+        return match (absoluto, limpo.is_empty()) {
+            (true, _) => format!("/{limpo}"),
+            (false, true) => ".".to_string(),
+            (false, false) => limpo,
+        };
+    }
+    let invertido = caminho.replace('/', "\\");
+    let sem_longo = invertido.strip_prefix(r"\\?\").unwrap_or(&invertido);
+    let (prefixo, resto) = if let Some(rede) = sem_longo
+        .strip_prefix(r"UNC\")
+        .filter(|_| sem_longo.len() < invertido.len())
+        .or_else(|| sem_longo.strip_prefix(r"\\"))
+    {
+        // Servidor e compartilhamento fazem parte do volume.
+        let mut partes = rede.splitn(3, '\\');
+        let servidor = partes.next().unwrap_or_default();
+        let compartilhamento = partes.next().unwrap_or_default();
+        (
+            format!(r"UNC\{servidor}\{compartilhamento}"),
+            partes.next().unwrap_or_default().to_string(),
+        )
+    } else if sem_longo.len() >= 2 && sem_longo.as_bytes()[1] == b':' {
+        (sem_longo[..2].to_string(), sem_longo[2..].to_string())
+    } else {
+        (String::new(), sem_longo.to_string())
+    };
+    let limpo = partes_limpas(resto.split('\\'), true).join("\\");
+    format!("{prefixo}\\{limpo}")
+}
+
+/// Nome que o bisync dá aos arquivos de trabalho do par (listas e trava
+/// `.lck`): o `SessionName` do rclone 1.76.
 pub(crate) fn nome_da_sessao_do_bisync(remoto: &str, local: &str) -> String {
+    let local = caminho_local_como_o_rclone(local, cfg!(windows));
     format!(
         "{}..{}",
-        canonico_do_bisync(remoto),
-        canonico_do_bisync(local)
+        sem_trecho_entre_chaves(&canonico_do_bisync(remoto)),
+        sem_trecho_entre_chaves(&canonico_do_bisync(&local))
     )
 }
 
@@ -3482,6 +3551,39 @@ mod tests {
             "gd_Docs_Sub..home_ana_Docs"
         );
         assert_eq!(nome_da_sessao_do_bisync("gd:", "/home/a"), "gd_..home_a");
+        // Conferidos no rclone 1.76.1: o primeiro trecho `{…}` de cada lado
+        // some, e o caminho local é limpo de `..` e barras sobrando.
+        assert_eq!(
+            nome_da_sessao_do_bisync("/tmp/nu {2020} vem", "/tmp/l {a}b{c} ç é"),
+            "tmp_nu__vem..tmp_l_b{c}_ç_é"
+        );
+        assert_eq!(
+            nome_da_sessao_do_bisync("/tmp/x}y{z}", "/tmp//sp  dois/../sp  dois/"),
+            "tmp_x}y{z}..tmp_sp__dois"
+        );
+        assert_eq!(
+            nome_da_sessao_do_bisync("gd:Fotos {2020}", "/home/a"),
+            "gd_Fotos_..home_a"
+        );
+    }
+
+    #[test]
+    fn caminho_local_segue_o_fspath_do_rclone() {
+        use super::caminho_local_como_o_rclone as como;
+        assert_eq!(como("/a/./b//c/../d/", false), "/a/b/d");
+        assert_eq!(como("/../a", false), "/a");
+        assert_eq!(como("/", false), "/");
+        // Windows: `\\?\` sai, caminho de rede vira `UNC\…` (o rclone o
+        // converte em `\\?\UNC\…` e tira só o `\\?\`).
+        assert_eq!(como(r"C:\Users\a\..\b\", true), r"C:\Users\b");
+        assert_eq!(como("C:/Users/a", true), r"C:\Users\a");
+        assert_eq!(como(r"\\?\C:\x", true), r"C:\x");
+        assert_eq!(como(r"\\srv\share\p\.\q", true), r"UNC\srv\share\p\q");
+        assert_eq!(como(r"\\?\UNC\srv\share\p", true), r"UNC\srv\share\p");
+        assert_eq!(
+            super::canonico_do_bisync(&como(r"\\srv\share\p", true)),
+            "UNC_srv_share_p"
+        );
     }
 
     #[test]

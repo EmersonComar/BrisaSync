@@ -1404,3 +1404,62 @@ async fn rodada_real_comeca_registrada_e_com_o_grupo_da_rodada() {
     state.rclone.stop().await;
     let _ = fs::remove_dir_all(&raiz);
 }
+
+/// O nome da sessão que o app calcula (e com o qual reconhece a trava `.lck`
+/// órfã do par) é o mesmo que o rclone usa no workdir, inclusive com `{…}`
+/// (o rclone tira o primeiro trecho), espaços, acentos e caminho local não
+/// normalizado (`..`, barra no fim).
+#[cfg(unix)]
+#[tokio::test]
+async fn nome_da_sessao_bate_com_o_do_rclone_real() {
+    use super::nome_da_sessao_do_bisync;
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI: rode scripts/fetch-rclone.sh"
+        );
+        eprintln!("rclone não encontrado: teste de integração do bisync pulado");
+        return;
+    }
+    let base = PathBuf::from(format!("/tmp/bsn{}", std::process::id()));
+    let workdir = base.join("w");
+    fs::create_dir_all(&workdir).unwrap();
+    let rclone = Rclone::new();
+    rclone.ensure().await.expect("daemon do rclone");
+    let pares = [
+        ("nu {2020} vem", "l {a}b{c} ç é", ""),
+        ("x}y{z}", "sp  dois", "/../sp  dois/"),
+        ("Ação [1]", "ok", "/"),
+    ];
+    for (nuvem, local, sufixo) in pares {
+        let (nuvem, pasta_local) = (base.join(nuvem), base.join(local));
+        escrever(&nuvem, "a.txt", "nuvem");
+        fs::create_dir_all(&pasta_local).unwrap();
+        let nuvem_txt = nuvem.to_string_lossy().to_string();
+        let local_txt = format!("{}{sufixo}", pasta_local.to_string_lossy());
+        let params = parametros_do_bisync(
+            &nuvem_txt,
+            &local_txt,
+            true,
+            vec![],
+            &base.join("t"),
+            &format!("{}/c", base.to_string_lossy()),
+            "none",
+            false,
+        );
+        let status = rodar(&rclone, params, &workdir).await;
+        assert_eq!(status["success"], true, "resync falhou: {status}");
+        let nome = nome_da_sessao_do_bisync(&nuvem_txt, &local_txt);
+        assert_eq!(status["output"]["session"], nome.as_str(), "{status}");
+        assert!(
+            workdir.join(format!("{nome}.path1.lst")).is_file(),
+            "{nome}.path1.lst não existe; há: {:?}",
+            fs::read_dir(&workdir)
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect::<Vec<_>>()
+        );
+    }
+    rclone.stop().await;
+    let _ = fs::remove_dir_all(&base);
+}
