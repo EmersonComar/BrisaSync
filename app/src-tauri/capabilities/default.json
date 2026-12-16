@@ -6,7 +6,6 @@
   "permissions": [
     "core:default",
     "dialog:default",
-    "autostart:default",
     "notification:default"
   ]
 }
