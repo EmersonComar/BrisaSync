@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icons";
 import { Modal } from "../components/Modal";
 import { api, errorMessage } from "../lib/bridge";
@@ -37,6 +37,7 @@ export function Conflicts({
   notify,
   onCount,
   onTrashChanged,
+  recarregar,
 }: {
   notify: (message: string, kind?: "info" | "ok" | "error") => void;
   // Mantém o contador da barra lateral em dia: abrir a aba, verificar de novo e
@@ -44,6 +45,8 @@ export function Conflicts({
   onCount?: (total: number) => void;
   // Resolver manda uma cópia para a lixeira: o contador da barra lateral precisa subir.
   onTrashChanged?: () => void;
+  // Muda quando uma rodada termina com a tela aberta: relê a lista.
+  recarregar?: number;
 }) {
   const t = useT();
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
@@ -51,23 +54,29 @@ export function Conflicts({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{ conflict: Conflict; action: Resolution } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Só a leitura mais recente vale: uma resposta antiga que chega depois não
+  // desfaz a lista (nem o contador da barra lateral).
+  const leitura = useRef(0);
   const load = useCallback(async () => {
+    const minha = ++leitura.current;
     setLoading(true);
     setError(null);
     try {
       const lista = await api.scanConflicts();
+      if (minha !== leitura.current) return;
       setConflicts(lista);
       onCount?.(lista.length);
     } catch (cause) {
+      if (minha !== leitura.current) return;
       setError(errorMessage(cause));
     } finally {
-      setLoading(false);
+      if (minha === leitura.current) setLoading(false);
     }
   }, [onCount]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, recarregar]);
 
   const resolve = async () => {
     if (!pending) return;

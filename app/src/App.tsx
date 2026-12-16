@@ -82,6 +82,10 @@ export default function App() {
   const [conflictCount, setConflictCount] = useState(0);
   const [trashCount, setTrashCount] = useState(0);
   const [lixeiraTick, setLixeiraTick] = useState(0);
+  // Releitura da tela Conflitos quando uma rodada termina com ela aberta.
+  const [conflitosTick, setConflitosTick] = useState(0);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // Versão nova achada pela procura automática (Rust): selo em Ajustes e o
   // botão de atualizar já pronto em Ajustes → Sobre.
   const [atualizacao, setAtualizacao] = useState<UpdateInfo | null>(null);
@@ -308,7 +312,8 @@ export default function App() {
       void api
         .scanConflicts()
         .then((lista) => {
-          if (ativo) setConflictCount(lista.length);
+          // Com a tela Conflitos aberta, a lista dela manda no contador.
+          if (ativo && viewRef.current !== "conflicts") setConflictCount(lista.length);
         })
         .catch(() => undefined)
         .finally(() => {
@@ -342,8 +347,11 @@ export default function App() {
           if (!pesada) return;
           void api.listAccounts().then(setAccounts).catch(() => undefined);
           // Uma rodada pode ter acabado de criar (ou o usuário resolvido) um
-          // conflito: o contador da barra lateral só era lido na abertura.
-          varrerConflitos();
+          // conflito: o contador da barra lateral só era lido na abertura. Com
+          // a tela Conflitos aberta, ela relê a lista e é a fonte do contador
+          // (uma varredura só, sem duas respostas disputando o número).
+          if (viewRef.current === "conflicts") setConflitosTick((n) => n + 1);
+          else varrerConflitos();
           lerLixeira();
           setLixeiraTick((n) => n + 1);
         }, 1000);
@@ -656,6 +664,7 @@ export default function App() {
               notify={notify}
               onCount={setConflictCount}
               onTrashChanged={lerLixeira}
+              recarregar={conflitosTick}
             />
           ) : null}
 

@@ -387,6 +387,62 @@ describe("App: atalhos e sincronizar tudo", () => {
     expect(screen.getByText("novo.txt")).toBeInTheDocument();
   });
 
+  it("conflitos abertos recarregam a lista quando uma rodada termina", async () => {
+    const conflito = {
+      id: "c1", baseName: "novo-conflito.txt", folder: "docs", localFolder: "/tmp/docs",
+      path1: "/tmp/docs/a..path1", path2: "/tmp/docs/a..path2",
+      path1Size: 1, path2Size: 1, path1Modified: null, path2Modified: null,
+    };
+    await abrir();
+    const botao = screen.getByTitle("Conflitos (Alt+5)");
+    fireEvent.click(botao);
+    await waitFor(() => expect(document.querySelector(".topbar-titles h1")).toHaveTextContent("Conflitos"));
+    vi.useFakeTimers();
+    api.scanConflicts.mockResolvedValue([conflito]);
+    emitir("sync://changed", { concluidas: 1 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    expect(screen.getAllByText("novo-conflito.txt")).toHaveLength(2);
+    expect(botao.querySelector(".nav-count")).toHaveTextContent("1");
+  });
+
+  it("conflitos abertos: contador segue a lista mais recente mesmo com respostas fora de ordem", async () => {
+    const conflito = {
+      id: "c1", baseName: "a.txt", folder: "docs", localFolder: "/tmp/docs",
+      path1: "/tmp/docs/a..path1", path2: "/tmp/docs/a..path2",
+      path1Size: 1, path2Size: 1, path1Modified: null, path2Modified: null,
+    };
+    api.scanConflicts.mockResolvedValue([conflito]);
+    await abrir();
+    const botao = screen.getByTitle("Conflitos (Alt+5)");
+    fireEvent.click(botao);
+    expect(await screen.findAllByText("a.txt")).toHaveLength(2);
+    // Duas leituras: a primeira (antiga, com o conflito) responde por último.
+    const pendentes: Array<() => void> = [];
+    api.scanConflicts.mockImplementationOnce(
+      () => new Promise((r) => pendentes.push(() => r([conflito]))),
+    );
+    api.scanConflicts.mockImplementationOnce(
+      () => new Promise((r) => pendentes.push(() => r([]))),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Verificar de novo" }));
+    vi.useFakeTimers();
+    emitir("sync://changed", { concluidas: 1 });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1100);
+    });
+    expect(pendentes).toHaveLength(2);
+    await act(async () => {
+      pendentes[1]();
+    });
+    await act(async () => {
+      pendentes[0]();
+    });
+    expect(screen.queryAllByText("a.txt")).toHaveLength(0);
+    expect(botao.querySelector(".nav-count")).toBeNull();
+  });
+
   it("syncAll_pula_pasta_barrada", async () => {
     configurar([perfil("p1", { deletesBlocked: true }), perfil("p2")]);
     await abrir();
