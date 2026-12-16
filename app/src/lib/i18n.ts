@@ -971,6 +971,17 @@ const EN: Record<string, string> = {
     "In testing mode, Google ends the authorization every 7 days and BrisaSync asks you to authorize again. To avoid this, click Publish app on the same page. A published app without verification shows the unverified app warning and accepts up to 100 accounts.",
   "Em Público (Audience), escolha a opção que combina com as suas contas:":
     "Under Audience, choose the option that fits your accounts:",
+  // Erros do arquivo JSON de credenciais (parseGoogleCredentialsJson)
+  "O arquivo não é um JSON válido.": "The file is not valid JSON.",
+  "Formato de credenciais não reconhecido.": "Unrecognized credentials format.",
+  "Este arquivo é de uma conta de serviço (Service Account), que não é compatível com o BrisaSync. Baixe as credenciais de um cliente OAuth do tipo Desktop app.":
+    "This file belongs to a Service Account, which BrisaSync does not support. Download the credentials of an OAuth client of type Desktop app.",
+  'Este arquivo é de um cliente Web application. O BrisaSync precisa de um cliente do tipo "Desktop app". Crie um novo cliente OAuth do tipo Desktop app e baixe o JSON dele.':
+    'This file belongs to a Web application client. BrisaSync needs a "Desktop app" client. Create a new OAuth client of type Desktop app and download its JSON.',
+  "O arquivo não contém um client_id.": "The file does not contain a client_id.",
+  "O arquivo não contém um client_secret.": "The file does not contain a client_secret.",
+  "O client_id não termina em .apps.googleusercontent.com — verifique se escolheu o arquivo correto.":
+    "The client_id does not end with .apps.googleusercontent.com — check that you picked the right file.",
   "Em Tipo de aplicativo (Application type), escolha App para computador (Desktop app).":
     "Under Application type, choose Desktop app.",
   "Em Usuários de teste (Test users), adicione o e-mail de cada conta Google que vai conectar ao BrisaSync.":

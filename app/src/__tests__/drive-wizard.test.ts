@@ -75,3 +75,28 @@ describe("parseGoogleCredentialsJson", () => {
     expect(result.projectId).toBe("my-project");
   });
 });
+
+describe("parseGoogleCredentialsJson: mensagens traduzidas", () => {
+  it("toda mensagem de erro tem tradução em inglês no dicionário", async () => {
+    const { traduzir } = await import("../lib/i18n");
+    const entradas = [
+      "não é json",
+      "42",
+      JSON.stringify({ type: "service_account" }),
+      JSON.stringify({ web: { client_id: "x" } }),
+      JSON.stringify({ installed: { client_secret: "s" } }),
+      JSON.stringify({ installed: { client_id: "x.apps.googleusercontent.com" } }),
+      JSON.stringify({ installed: { client_id: "errado", client_secret: "s" } }),
+    ];
+    const mensagens = entradas.map((entrada) => {
+      try {
+        parseGoogleCredentialsJson(entrada);
+        return "";
+      } catch (e) {
+        return (e as Error).message;
+      }
+    });
+    expect(new Set(mensagens).size).toBe(7);
+    for (const msg of mensagens) expect(traduzir("en", msg)).not.toBe(msg);
+  });
+});

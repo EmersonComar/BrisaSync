@@ -143,7 +143,8 @@ export function DriveSetupWizard({
       setProjectId(creds.projectId);
       setErroCredenciais(null);
     } catch (e) {
-      setErroCredenciais(e instanceof Error ? e.message : String(e));
+      // As mensagens de parseGoogleCredentialsJson são chaves do dicionário.
+      setErroCredenciais(t(e instanceof Error ? e.message : String(e)));
     }
   };
 
