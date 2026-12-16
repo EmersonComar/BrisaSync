@@ -485,33 +485,38 @@ class DemoBackend {
     return { pessoal: "ana.silva@gmail.com" };
   }
 
+  // Guardada no backend de demonstração: restaurar e esvaziar mexem nela.
+  private trash: import("./types").TrashItem[] = [
+    {
+      id: "t1",
+      name: "Relatório final (antigo).docx",
+      relativePath: "Documentos/Relatórios/Relatório final.docx",
+      size: 2.4 * MB,
+      deletedAt: now() - 3 * 60 * 60_000,
+      profileId: "demo-3",
+    },
+    {
+      id: "t2",
+      name: "IMG_0412.jpg",
+      relativePath: "Fotos/viagem/IMG_0412.jpg",
+      size: 6.1 * MB,
+      deletedAt: now() - 9 * 24 * 60 * 60_000,
+      profileId: "demo-2",
+    },
+  ];
+
   async listTrash(): Promise<import("./types").TrashItem[]> {
-    return [
-      {
-        id: "t1",
-        name: "Relatório final (antigo).docx",
-        relativePath: "Documentos/Relatórios/Relatório final.docx",
-        size: 2.4 * MB,
-        deletedAt: now() - 3 * 60 * 60_000,
-        profileId: "demo-3",
-      },
-      {
-        id: "t2",
-        name: "IMG_0412.jpg",
-        relativePath: "Fotos/viagem/IMG_0412.jpg",
-        size: 6.1 * MB,
-        deletedAt: now() - 9 * 24 * 60 * 60_000,
-        profileId: "demo-2",
-      },
-    ];
+    return this.trash.map((item) => ({ ...item }));
   }
 
-  async restoreTrashItem(_id: string, destinationDir: string): Promise<string> {
-    return `${destinationDir}/restaurado`;
+  async restoreTrashItem(id: string, destinationDir: string): Promise<string> {
+    const item = this.trash.find((t) => t.id === id);
+    this.trash = this.trash.filter((t) => t.id !== id);
+    return `${destinationDir}/${item?.name ?? "restaurado"}`;
   }
 
   async emptyTrash(): Promise<void> {
-    return;
+    this.trash = [];
   }
 
   async accountUsage() {
