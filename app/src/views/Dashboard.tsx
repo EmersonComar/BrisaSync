@@ -598,16 +598,22 @@ function CotaDaConta({ item, onRefresh }: { item: AccountUsage; onRefresh: () =>
   const percent =
     item.total && item.used ? Math.min(100, Math.round((item.used / item.total) * 100)) : 0;
   const temNumeros = item.total !== null && item.used !== null;
+  // Cota ilimitada (Nextcloud, Workspace): o provedor informa o usado, mas não o total.
+  const soUsado = item.total === null && item.used !== null;
   return (
     <div className="account-quota">
-      <div className="progress">
-        <span style={fracao(percent)} />
-      </div>
+      {soUsado ? null : (
+        <div className="progress">
+          <span style={fracao(percent)} />
+        </div>
+      )}
       <div className="quota-foot">
         <span>
           {temNumeros
             ? t("{a} de {b}", { a: formatBytes(item.used!), b: formatBytes(item.total!) })
-            : item.error
+            : soUsado
+              ? t("{a} usados", { a: formatBytes(item.used!) })
+              : item.error
               ? t("não consegui ler agora")
               : t("lendo…")}
         </span>

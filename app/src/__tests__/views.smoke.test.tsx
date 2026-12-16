@@ -740,6 +740,23 @@ describe("Dashboard: sem ruído quando está tudo em dia", () => {
     expect(screen.getByText("38% usado")).toBeInTheDocument();
   });
 
+  it("cota ilimitada (total nulo, usado conhecido) mostra só o usado, sem 'lendo…'", () => {
+    const { container } = montarDashboard({
+      usage: [{ ...usoPessoal, total: null, free: null, used: 5 * 1024 ** 3, error: null }] as never,
+    });
+    expect(screen.queryByText("lendo…")).toBeNull();
+    expect(screen.getByText(/usados$/)).toBeInTheDocument();
+    expect(screen.queryByText(/% usado/)).toBeNull();
+    expect(container.querySelector(".account-quota .progress")).toBeNull();
+  });
+
+  it("cota ainda sem números e sem erro continua 'lendo…'", () => {
+    montarDashboard({
+      usage: [{ ...usoPessoal, total: null, free: null, used: null, error: null }] as never,
+    });
+    expect(screen.getByText("lendo…")).toBeInTheDocument();
+  });
+
   it("conta em dia mostra só um ponto com a dica 'Conectada'; a exceção ganha texto", () => {
     montarDashboard({});
     expect(screen.getByRole("img", { name: "Conectada" })).toBeInTheDocument();

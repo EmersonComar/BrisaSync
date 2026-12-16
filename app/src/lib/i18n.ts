@@ -347,6 +347,7 @@ const EN: Record<string, string> = {
   "desatualizada": "out of date",
   "tentar de novo": "try again",
   "{n}% usado": "{n}% used",
+  "{a} usados": "{a} used",
   "Gerenciar": "Manage",
   "Nenhuma pasta ativa.": "No active folders.",
   "erro": "error",
