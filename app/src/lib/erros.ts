@@ -164,7 +164,8 @@ function montar(id: IdCausa): CausaDoErro {
 }
 
 /// `codigo` é o `lastErrorCode` do backend. `null` quando a causa é desconhecida
-/// (ou é a trava de exclusões em massa, que a tela trata por `deletesBlocked`):
+/// (ou é uma trava que só cede com `force`, "exclusoes" ou "todos_mudaram", que a
+/// tela trata por `deletesBlocked`):
 /// a linha mostra o começo do texto bruto, como antes.
 export function causaDoErro(texto: string, codigo?: string | null): CausaDoErro | null {
   if (codigo && Object.hasOwn(CAUSAS, codigo)) return montar(codigo as IdCausa);

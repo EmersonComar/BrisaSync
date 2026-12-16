@@ -706,8 +706,9 @@ pub(crate) fn aplicar_resultado(
             profile.last_error_code = codigo_do_erro(raw_error).map(str::to_string);
             // "too many deletes" não é caso de --resync: o resync junta os
             // dois lados e traria de volta justamente os arquivos que o
-            // usuário apagou. A pasta espera a escolha dele.
-            if barrou_exclusoes(raw_error) {
+            // usuário apagou. A pasta espera a escolha dele. O mesmo vale
+            // para "all files were changed", que também só cede com `force`.
+            if barrou_por_seguranca(raw_error) {
                 profile.deletes_blocked = true;
             } else if record.resync {
                 // O resync pedido (pelo usuário ou por uma edição da pasta)
@@ -1055,6 +1056,25 @@ mod tests {
         assert!(aplicar_resultado(&mut p, &r, true, "", ""));
         assert!(!p.espera_ressincronizar());
         assert_eq!(p.last_error_code, None);
+    }
+
+    #[test]
+    fn todos_os_arquivos_mudados_param_a_pasta_ate_a_confirmacao() {
+        let mut p = perfil("B");
+        p.resync_needed = false;
+        p.last_sync = Some(1);
+        let mut r = registro(("conta:B", "/tmp/pasta"));
+        r.resync = false;
+        assert!(aplicar_resultado(
+            &mut p,
+            &r,
+            false,
+            "all files were changed",
+            "falhou"
+        ));
+        assert!(p.deletes_blocked);
+        assert!(!p.resync_needed);
+        assert_eq!(p.last_error_code.as_deref(), Some("todos_mudaram"));
     }
 
     #[test]

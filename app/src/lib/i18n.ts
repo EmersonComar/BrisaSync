@@ -456,6 +456,15 @@ const EN: Record<string, string> = {
   "Clique para escolher: confirmar as exclusões ou restaurar os arquivos.":
     "Click to choose: confirm the deletions or restore the files.",
   "{erro} — Decidir sobre as exclusões em {pasta}": "{erro} — Decide about the deletions in {pasta}",
+  "Confirmar as alterações?": "Confirm the changes?",
+  "Confirmar alterações": "Confirm changes",
+  "Clique para escolher: confirmar as alterações ou ressincronizar.":
+    "Click to choose: confirm the changes or resync.",
+  "{erro} — Decidir sobre as alterações em {pasta}": "{erro} — Decide about the changes in {pasta}",
+  "Na última sincronização de {pasta}, todos os arquivos de um dos lados apareceram como alterados de uma vez, e o BrisaSync parou por segurança. Isso costuma vir de uma mudança de relógio ou de horário de verão, ou de a pasta ter sido copiada de novo por cima.":
+    "In the last sync of {pasta}, all files on one side showed up as changed at once, so BrisaSync stopped to be safe. This usually comes from a clock or daylight saving time change, or from the folder being copied over again.",
+  "Se as alterações são suas, confirme e elas serão copiadas para o outro lado. Se não tem certeza, ressincronize: em cada arquivo fica a versão mais nova, e a outra é guardada na lixeira.":
+    "If the changes are yours, confirm and they will be copied to the other side. If you are not sure, resync: each file keeps its newest version, and the other one is kept in the trash.",
   "A última sincronização de {pasta} apagaria mais da metade dos arquivos de um dos lados, e o BrisaSync parou por segurança.":
     "The last sync of {pasta} would delete more than half of the files on one side, so BrisaSync stopped to be safe.",
   "Se foi você que apagou, confirme e as exclusões serão aplicadas no outro lado. Se não foi, restaure: os arquivos que sumiram voltam a partir do lado que ainda os tem.":

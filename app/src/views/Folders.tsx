@@ -4,7 +4,11 @@ import { MenuAcoes, type ItemDoMenu } from "../components/MenuAcoes";
 import { Modal } from "../components/Modal";
 import { api, errorMessage } from "../lib/bridge";
 import { joinPath, relativeTime } from "../lib/format";
-import { esperaRessincronizar, estadoDaPasta } from "../lib/estadoDaPasta";
+import {
+  barradaPorTodasAsMudancas,
+  esperaRessincronizar,
+  estadoDaPasta,
+} from "../lib/estadoDaPasta";
 import { causaDoErro } from "../lib/erros";
 import { useT } from "../lib/i18n";
 import type { Account, Profile, RemoteEntry } from "../lib/types";
@@ -191,17 +195,25 @@ export function Folders({
                       : "";
                     const pasta = profile.remotePath || profile.account;
                     const dica = causa ? textoDaAcao : t("Clique para tentar de novo.");
+                    const todasMudaram = barradaPorTodasAsMudancas(profile);
                     return (
                       <>
                         <button
                           className="badge danger badge-btn"
                           title={
-                            profile.deletesBlocked
-                              ? `${profile.lastError}\n\n${t("Clique para escolher: confirmar as exclusões ou restaurar os arquivos.")}`
-                              : `${profile.lastError}\n\n${dica}`
+                            todasMudaram
+                              ? `${profile.lastError}\n\n${t("Clique para escolher: confirmar as alterações ou ressincronizar.")}`
+                              : profile.deletesBlocked
+                                ? `${profile.lastError}\n\n${t("Clique para escolher: confirmar as exclusões ou restaurar os arquivos.")}`
+                                : `${profile.lastError}\n\n${dica}`
                           }
                           aria-label={
-                            profile.deletesBlocked
+                            todasMudaram
+                              ? t("{erro} — Decidir sobre as alterações em {pasta}", {
+                                  erro: profile.lastError,
+                                  pasta,
+                                })
+                              : profile.deletesBlocked
                               ? t("{erro} — Decidir sobre as exclusões em {pasta}", {
                                   erro: profile.lastError,
                                   pasta,
@@ -353,7 +365,49 @@ export function Folders({
         </Modal>
       ) : null}
 
-      {blocked ? (
+      {blocked && barradaPorTodasAsMudancas(blocked) ? (
+        <Modal
+          title={t("Confirmar as alterações?")}
+          onClose={() => setBlocked(null)}
+          footer={
+            <>
+              <button className="btn ghost" onClick={() => setBlocked(null)}>
+                {t("Cancelar")}
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  onSync(blocked.id, true);
+                  setBlocked(null);
+                }}
+              >
+                {t("Ressincronizar")}
+              </button>
+              <button
+                className="btn danger"
+                onClick={() => {
+                  onSync(blocked.id, false, true);
+                  setBlocked(null);
+                }}
+              >
+                {t("Confirmar alterações")}
+              </button>
+            </>
+          }
+        >
+          <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
+            {t(
+              "Na última sincronização de {pasta}, todos os arquivos de um dos lados apareceram como alterados de uma vez, e o BrisaSync parou por segurança. Isso costuma vir de uma mudança de relógio ou de horário de verão, ou de a pasta ter sido copiada de novo por cima.",
+              { pasta: blocked.remotePath || blocked.account },
+            )}
+          </p>
+          <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
+            {t(
+              "Se as alterações são suas, confirme e elas serão copiadas para o outro lado. Se não tem certeza, ressincronize: em cada arquivo fica a versão mais nova, e a outra é guardada na lixeira.",
+            )}
+          </p>
+        </Modal>
+      ) : blocked ? (
         <Modal
           title={t("Confirmar as exclusões?")}
           onClose={() => setBlocked(null)}

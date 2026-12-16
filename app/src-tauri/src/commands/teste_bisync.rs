@@ -361,6 +361,82 @@ async fn exclusoes_barradas_so_passam_com_confirmacao() {
     }
 }
 
+/// Todos os arquivos de um lado mudaram (horário de verão, pasta copiada de
+/// novo por cima): o bisync para com "all files were changed" e só segue com
+/// `force` — o mesmo caminho da confirmação das exclusões barradas.
+#[tokio::test]
+async fn todos_os_arquivos_mudados_so_passam_com_confirmacao() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI"
+        );
+        return;
+    }
+
+    let nuvem = pasta_temporaria("nuvem-todos");
+    let local = pasta_temporaria("local-todos");
+    let lixeira = pasta_temporaria("lixeira-todos");
+    let workdir = pasta_temporaria("work-todos");
+
+    for nome in ["a.txt", "b.txt"] {
+        escrever(&nuvem, nome, nome);
+    }
+
+    let params = |confirmar: bool| {
+        parametros_do_bisync(
+            &nuvem.to_string_lossy(),
+            &local.to_string_lossy(),
+            false,
+            vec![],
+            &lixeira,
+            &lixeira_da_nuvem_de_teste(&nuvem),
+            "none",
+            confirmar,
+        )
+    };
+
+    let rclone = Rclone::new();
+    rclone.ensure().await.expect("daemon do rclone");
+
+    let mut primeira = params(false);
+    primeira["resync"] = json!(true);
+    let status = rodar(&rclone, primeira, &workdir).await;
+    assert_eq!(status["success"], true, "resync falhou: {status}");
+
+    // O usuário reescreve todos os arquivos no computador.
+    std::thread::sleep(Duration::from_millis(1100));
+    escrever(&local, "a.txt", "a nova");
+    escrever(&local, "b.txt", "b nova");
+
+    let status = rodar(&rclone, params(false), &workdir).await;
+    assert_eq!(status["error"], "all files were changed", "{status}");
+    let erro = crate::monitor::texto::erro_da_rodada(
+        status["error"].as_str().unwrap_or_default(),
+        status["output"]["output"].as_str().unwrap_or_default(),
+    );
+    assert!(crate::monitor::texto::barrou_por_seguranca(&erro));
+    assert_eq!(
+        crate::monitor::texto::codigo_do_erro(&erro),
+        Some("todos_mudaram")
+    );
+    assert!(!crate::monitor::texto::needs_resync(&erro));
+    assert_eq!(fs::read_to_string(nuvem.join("a.txt")).unwrap(), "a.txt");
+
+    let status = rodar(&rclone, params(true), &workdir).await;
+    assert_eq!(
+        status["success"], true,
+        "rodada confirmada falhou: {status}"
+    );
+    assert_eq!(fs::read_to_string(nuvem.join("a.txt")).unwrap(), "a nova");
+    assert_eq!(fs::read_to_string(nuvem.join("b.txt")).unwrap(), "b nova");
+
+    rclone.stop().await;
+    for dir in [&nuvem, &local, &lixeira, &workdir] {
+        let _ = fs::remove_dir_all(dir);
+    }
+}
+
 /// O resync roda sozinho (o rclone pediu, as regras de ignorar mudaram). Uma
 /// edição feita no computador desde a última rodada tem de sobreviver a ele,
 /// em vez de ser trocada pela versão antiga da nuvem.

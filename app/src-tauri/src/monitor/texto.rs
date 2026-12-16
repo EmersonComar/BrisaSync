@@ -253,6 +253,14 @@ pub(crate) fn friendly_error(error: &str) -> String {
             "sync was blocked because it would delete more than half of the files at once. Tap the notice to confirm the deletions or restore the files.".to_string(),
         );
     }
+    if todos_mudaram(error) {
+        // Outra trava do bisync: copiar tudo de uma vez costuma ser engano
+        // (relógio, horário de verão). A decisão também é do usuário.
+        return crate::idioma::escolhe(
+            "a sincronização foi barrada porque todos os arquivos de um dos lados mudaram de uma vez. Toque no aviso para confirmar as alterações ou ressincronizar.".to_string(),
+            "sync was blocked because all files on one side changed at once. Tap the notice to confirm the changes or resync.".to_string(),
+        );
+    }
     if lower.contains("prior lock file found") || lower.contains("is locked by") {
         // Trava deixada por uma execução interrompida (app fechado no meio). O app
         // remove sozinho na próxima tentativa; a mensagem não deve mandar o usuário
@@ -287,6 +295,22 @@ pub(super) fn precisa_reparar_onedrive(error: &str) -> bool {
 /// A trava de exclusões em massa do bisync (`maxDelete`) parou a rodada.
 pub(crate) fn barrou_exclusoes(error: &str) -> bool {
     error.to_lowercase().contains("too many deletes")
+}
+
+/// Todos os arquivos de um lado mudaram desde a última rodada (horário de
+/// verão, pasta copiada de novo por cima) e o bisync parou para não copiar
+/// tudo por engano ("Safety abort: all files were changed … Run with --force
+/// if desired.").
+pub(crate) fn todos_mudaram(error: &str) -> bool {
+    error.to_lowercase().contains("all files were changed")
+}
+
+/// Uma das travas de segurança do bisync que só cedem com `force`: a pasta
+/// espera o usuário confirmar (`Profile::deletes_blocked`) em vez de falhar
+/// a cada rodada. Nenhuma das duas é caso de `--resync`, que juntaria os dois
+/// lados.
+pub(crate) fn barrou_por_seguranca(error: &str) -> bool {
+    barrou_exclusoes(error) || todos_mudaram(error)
 }
 
 pub(crate) fn needs_resync(error: &str) -> bool {
@@ -325,6 +349,9 @@ pub(crate) fn codigo_do_erro(error: &str) -> Option<&'static str> {
     }
     if barrou_exclusoes(error) {
         return Some("exclusoes");
+    }
+    if todos_mudaram(error) {
+        return Some("todos_mudaram");
     }
     if tem(&["objecthandle is invalid", "invalidresourceid"]) {
         return Some("onedrive_protegido");
@@ -581,6 +608,39 @@ mod tests {
         assert!(needs_resync(&sem_listas), "{sem_listas}");
         assert_eq!(codigo_do_erro(&sem_listas), Some("ressincronizar"));
         assert!(!sem_listas.contains("Tip:"), "{sem_listas}");
+    }
+
+    /// Log real do rclone 1.76.1: os dois arquivos da pasta mudaram no
+    /// computador. O `error` do `job/status` era "all files were changed".
+    const LOG_TODOS_MUDARAM: &str = "2026/12/16 20:50:29 INFO  : Path2:    2 changes: \u{1b}[32m   0 new\u{1b}[0m, \u{1b}[33m   2 modified\u{1b}[0m, \u{1b}[31m   0 deleted\u{1b}[0m
+2026/12/16 20:50:29 ERROR : Safety abort: all files were changed on Path2 \"/tmp/expN/p2/\". Run with --force if desired.
+2026/12/16 20:50:29 NOTICE: \u{1b}[31mBisync aborted. Please try again.\u{1b}[0m
+";
+
+    #[test]
+    fn todos_os_arquivos_mudados_esperam_a_confirmacao() {
+        use super::{barrou_por_seguranca, codigo_do_erro};
+        let _guarda = crate::idioma::TRAVA
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::idioma::definir("pt");
+        let erro = erro_da_rodada("all files were changed", LOG_TODOS_MUDARAM);
+        assert!(barrou_por_seguranca(&erro));
+        assert!(!barrou_exclusoes(&erro));
+        assert_eq!(codigo_do_erro(&erro), Some("todos_mudaram"));
+        // Nem resync (juntaria os lados) nem nova tentativa (falharia igual).
+        assert!(!needs_resync(&erro));
+        assert!(!crate::retry::is_transient(&erro));
+        let msg = friendly_error(&erro);
+        assert!(msg.contains("todos os arquivos"), "{msg}");
+        assert!(!msg.contains("metade"), "{msg}");
+        crate::idioma::definir("en");
+        let em_ingles = friendly_error(&erro);
+        crate::idioma::definir("pt");
+        assert!(em_ingles.contains("all files"), "{em_ingles}");
+        // A trava de exclusões continua com o código dela.
+        assert!(barrou_por_seguranca("too many deletes"));
+        assert_eq!(codigo_do_erro("too many deletes"), Some("exclusoes"));
     }
 
     #[test]

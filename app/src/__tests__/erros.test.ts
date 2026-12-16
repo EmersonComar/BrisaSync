@@ -45,6 +45,8 @@ describe("causaDoErro", () => {
 
   it("código sem explicação na tela (exclusões) não cai no palpite por texto", () => {
     expect(causaDoErro("couldn't fetch token", "exclusoes")).toBeNull();
+    // A outra trava que só cede com `force`: a tela decide por `deletesBlocked`.
+    expect(causaDoErro("all files were changed", "todos_mudaram")).toBeNull();
   });
 
   it("só a autorização e a conta OneDrive incompleta levam à tela de Contas", () => {

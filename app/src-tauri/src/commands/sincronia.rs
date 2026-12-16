@@ -1048,8 +1048,9 @@ pub async fn start_profile_auto(state: &AppState, id: &str) -> AppResult<Snapsho
     start_profile_with(state, id, false, false, false).await
 }
 
-/// O usuário confirmou as exclusões que a trava `maxDelete` barrou: uma rodada
-/// com `force`, que aceita apagar mais da metade dos arquivos de um lado.
+/// O usuário confirmou as exclusões que a trava `maxDelete` barrou (ou as
+/// alterações de "all files were changed"): uma rodada com `force`, que aceita
+/// apagar mais da metade dos arquivos de um lado ou copiar todos os mudados.
 pub async fn start_profile_confirmando_exclusoes(
     state: &AppState,
     id: &str,
@@ -1358,6 +1359,10 @@ pub(super) async fn start_profile_inner(
                 "sync",
                 if resync {
                     crate::idioma::texto("Ressincronização iniciada", "Resync started")
+                } else if confirmar_exclusoes
+                    && profile.last_error_code.as_deref() == Some("todos_mudaram")
+                {
+                    crate::idioma::texto("Alterações confirmadas", "Changes confirmed")
                 } else if confirmar_exclusoes {
                     crate::idioma::texto("Exclusões confirmadas", "Deletions confirmed")
                 } else {

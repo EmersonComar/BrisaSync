@@ -49,7 +49,9 @@ pub struct Profile {
     /// O bisync parou com "too many deletes": a rodada apagaria mais da metade
     /// dos arquivos de um lado. A pasta espera o usuário escolher entre
     /// confirmar as exclusões (`force`) e restaurar os arquivos (`--resync`);
-    /// o agendador não a roda sozinho enquanto isso.
+    /// o agendador não a roda sozinho enquanto isso. Vale também para "all
+    /// files were changed" (`last_error_code` = `todos_mudaram`), a outra trava
+    /// do bisync que só cede com `force`.
     #[serde(default)]
     pub deletes_blocked: bool,
 }

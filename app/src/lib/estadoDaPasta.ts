@@ -45,6 +45,16 @@ export function esperaRessincronizar(profile: Profile): boolean {
 }
 
 /**
+ * A pasta parou numa trava do bisync que só cede com `force` (`deletesBlocked`)
+ * porque todos os arquivos de um lado mudaram de uma vez ("all files were
+ * changed"), e não por exclusões em massa. A escolha é a mesma (confirmar ou
+ * ressincronizar), mas o texto não pode falar em exclusões.
+ */
+export function barradaPorTodasAsMudancas(profile: Profile): boolean {
+  return profile.deletesBlocked === true && profile.lastErrorCode === "todos_mudaram";
+}
+
+/**
  * O estado geral do app, o mesmo na TopBar e na Visão geral.
  *
  * Pausa vale mais que tudo; depois vem "sincronizando" (rodada em andamento ou

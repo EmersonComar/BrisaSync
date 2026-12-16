@@ -56,6 +56,34 @@ describe("Folders: exclusões barradas", () => {
     expect(onSync).toHaveBeenCalledWith("p1", true);
   });
 
+  it("todos os arquivos mudados: o aviso fala das alterações e confirmar manda force", () => {
+    const onSync = montar({
+      ...base,
+      lastError:
+        "a sincronização foi barrada porque todos os arquivos de um dos lados mudaram de uma vez.",
+      lastErrorCode: "todos_mudaram",
+      deletesBlocked: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Decidir sobre as alterações/ }));
+    expect(onSync).not.toHaveBeenCalled();
+    expect(screen.getByText("Confirmar as alterações?")).toBeInTheDocument();
+    expect(screen.queryByText(/mais da metade/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar alterações" }));
+    expect(onSync).toHaveBeenCalledWith("p1", false, true);
+  });
+
+  it("todos os arquivos mudados: ressincronizar é a outra saída", () => {
+    const onSync = montar({
+      ...base,
+      lastErrorCode: "todos_mudaram",
+      deletesBlocked: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Decidir sobre as alterações/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ressincronizar" }));
+    expect(onSync).toHaveBeenCalledWith("p1", true);
+  });
+
   it("erro que pede resync abre a confirmação antes", () => {
     const onSync = montar({ ...base, lastError: "cannot find prior listing" });
     fireEvent.click(screen.getByRole("button", { name: /Ressincronizar Documentos/ }));
