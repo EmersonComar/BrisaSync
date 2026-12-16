@@ -2,6 +2,14 @@
 
 Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui.
 
+## 1.2.0-rc.7 — 2026-12-15
+
+Sétima versão candidata (Release Candidate): motor de sincronização atualizado para o rclone 1.76.1.
+
+- O motor de sincronização passa a ser o rclone 1.76.1, a versão exigida para que as contas do OneDrive for Business e do SharePoint continuem funcionando depois de 1º de abril de 2027, quando a Microsoft desativa o método de acesso usado pelas versões anteriores.
+- Correções do motor no tratamento de conflitos, que aparecem na tela Conflitos, e correções de segurança.
+- Nas regras de ignorar, um padrão com [!…] passa a significar “qualquer caractere exceto estes”. Se você usa esse padrão, confira as regras da pasta.
+
 ## 1.2.0-rc.6 — 2026-12-15
 
 Sexta versão candidata (Release Candidate): assistentes para conectar o Google Drive e o Dropbox com um projeto próprio e melhorias na tela Atividade, com a primeira contribuição externa.
