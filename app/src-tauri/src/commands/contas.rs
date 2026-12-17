@@ -510,6 +510,7 @@ pub async fn delete_account(
         .await?;
 
     limpar_cache_da_conta(&state, &account, &todas).await;
+    esquecer_cota_da_conta(&state, &account).await;
 
     state
         .push_activity(
@@ -521,6 +522,15 @@ pub async fn delete_account(
         .await;
     let _ = app.emit("sync://changed", ());
     Ok(())
+}
+
+/// A cota guardada (e quando foi lida) é indexada pelo nome da conta: sem
+/// isto, uma conta nova com o mesmo nome mostraria os números da removida por
+/// até 10 minutos. O token e o cursor do monitor da nuvem (`RemoteWatcher`)
+/// já são esquecidos na rodada seguinte, por `esquecer_contas_ausentes`.
+async fn esquecer_cota_da_conta(state: &AppState, account: &str) {
+    state.usage.lock().await.remove(account);
+    state.usage_lido_em.lock().await.remove(account);
 }
 
 /// O bisync guarda as listas em `<cache>/bisync/<remote>_<caminho>..<pasta>`. Sem
@@ -1230,7 +1240,44 @@ mod tests {
 
 #[cfg(test)]
 mod testes_da_cota {
-    use super::cota_ainda_vale;
+    use super::{cota_ainda_vale, esquecer_cota_da_conta};
+
+    /// A cota guardada é indexada pelo nome: uma conta nova com o nome da
+    /// removida não pode herdar os números dela.
+    #[tokio::test]
+    async fn conta_removida_esquece_a_cota_guardada() {
+        let dir = std::env::temp_dir().join(format!("brisasync-cota-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("pasta temporária");
+        let state = crate::state::AppState::load(dir.clone());
+        for nome in ["Google Drive", "Dropbox"] {
+            state.usage.lock().await.insert(
+                nome.to_string(),
+                crate::models::AccountUsage {
+                    account: nome.to_string(),
+                    label: nome.to_string(),
+                    provider: "drive".to_string(),
+                    total: Some(10),
+                    used: Some(5),
+                    free: Some(5),
+                    error: None,
+                    stale: false,
+                },
+            );
+            state.usage_lido_em.lock().await.insert(nome.to_string(), 1);
+        }
+
+        esquecer_cota_da_conta(&state, "Google Drive").await;
+
+        assert!(!state.usage.lock().await.contains_key("Google Drive"));
+        assert!(!state
+            .usage_lido_em
+            .lock()
+            .await
+            .contains_key("Google Drive"));
+        assert!(state.usage.lock().await.contains_key("Dropbox"));
+        assert!(state.usage_lido_em.lock().await.contains_key("Dropbox"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn cota_lida_ha_pouco_nao_e_consultada_de_novo() {
