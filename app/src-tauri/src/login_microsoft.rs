@@ -118,7 +118,9 @@ const ESCOPOS: &str = "offline_access Files.ReadWrite.All User.Read";
 /// Autoriza uma conta Microsoft e devolve o token no formato que o
 /// `rclone.conf` guarda (o mesmo JSON que o `rclone authorize` produziria).
 pub async fn autorizar() -> AppResult<Value> {
-    crate::login_comum::limpar_cancelamento();
+    // O sinal NÃO é zerado aqui (só em `connect_account`): um Cancelar dado
+    // antes desta chamada vale.
+    crate::login_comum::desistir_se_cancelada()?;
     let estado = sorteio(16)?;
     let (verificador, desafio) = crate::login_comum::par_pkce()?;
     let ouvintes = abrir_porta().await?;

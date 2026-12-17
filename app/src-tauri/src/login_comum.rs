@@ -31,6 +31,19 @@ pub(crate) fn cancelada() -> bool {
     CANCELAR.load(Ordering::SeqCst)
 }
 
+/// Desiste se a pessoa já cancelou. O sinal é zerado só no início de
+/// `connect_account`: um Cancelar dado enquanto o app ainda prepara a conexão
+/// (rclone, leitura da configuração) não se perde e o navegador nem abre.
+pub(crate) fn desistir_se_cancelada() -> AppResult<()> {
+    if cancelada() {
+        return Err(falha(
+            "a autorização foi cancelada — nada foi alterado.",
+            "the authorization was cancelled — nothing was changed.",
+        ));
+    }
+    Ok(())
+}
+
 /// Erro que segue o idioma do app: estas mensagens aparecem na janela de
 /// conectar conta, então precisam falar a mesma língua da interface.
 pub(crate) fn falha(portugues: &str, ingles: &str) -> AppError {

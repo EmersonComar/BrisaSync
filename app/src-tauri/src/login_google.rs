@@ -40,7 +40,9 @@ const URL_CONTA: &str = "https://www.googleapis.com/drive/v3/about";
 /// Autoriza uma conta Google e devolve o token no formato que o `rclone.conf`
 /// guarda (o mesmo JSON que o `rclone authorize` produziria).
 pub async fn autorizar(client_id: &str, client_secret: &str) -> AppResult<Value> {
-    limpar_cancelamento();
+    // O sinal NÃO é zerado aqui (só em `connect_account`): um Cancelar dado
+    // antes desta chamada vale.
+    desistir_se_cancelada()?;
     let estado = sorteio(16)?;
     let (verificador, desafio) = par_pkce()?;
     let (ouvinte, porta) = abrir_porta().await?;
@@ -439,6 +441,29 @@ mod testes {
 
     /// O idioma é global no processo; estes testes mexem nele.
     static TRAVA: Mutex<()> = Mutex::new(());
+
+    /// Cancelar enquanto o app ainda prepara a conexão (antes de o navegador
+    /// abrir) não pode se perder: nenhuma das três autorizações zera o sinal,
+    /// e todas desistem antes de abrir o navegador.
+    #[tokio::test]
+    async fn cancelar_antes_do_navegador_nao_se_perde() {
+        let _trava = TRAVA.lock().unwrap_or_else(|erro| erro.into_inner());
+        crate::idioma::definir("pt");
+        crate::login_comum::limpar_cancelamento();
+        crate::login_comum::cancelar();
+
+        let google = autorizar("id.apps.googleusercontent.com", "segredo").await;
+        let microsoft = crate::login_microsoft::autorizar().await;
+        let dropbox = crate::login_dropbox::autorizar("chave", "segredo").await;
+        let ainda_cancelada = crate::login_comum::cancelada();
+        crate::login_comum::limpar_cancelamento();
+
+        for resultado in [google, microsoft, dropbox] {
+            let erro = resultado.unwrap_err().to_string();
+            assert!(erro.contains("cancelada"), "{erro}");
+        }
+        assert!(ainda_cancelada);
+    }
 
     #[test]
     fn endereco_pede_acesso_offline_com_retorno_local() {

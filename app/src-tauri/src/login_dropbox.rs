@@ -14,8 +14,8 @@ use tokio::net::TcpListener;
 
 use crate::login_comum::PRAZO_DO_NAVEGADOR;
 use crate::login_comum::{
-    agora_em_segundos, atender_conexao, cancelada, codificar, desafio_pkce, falha,
-    limpar_cancelamento, motivo, rfc3339, sorteio, Retorno,
+    agora_em_segundos, atender_conexao, cancelada, codificar, desafio_pkce, falha, motivo, rfc3339,
+    sorteio, Retorno,
 };
 
 const PORTA: u16 = 53682;
@@ -124,7 +124,9 @@ pub fn credenciais_do_build() -> Option<(String, String)> {
 
 /// Autoriza uma conta Dropbox e devolve o token no formato que o `rclone.conf` guarda.
 pub async fn autorizar(client_id: &str, client_secret: &str) -> AppResult<Value> {
-    limpar_cancelamento();
+    // O sinal NÃO é zerado aqui (só em `connect_account`): um Cancelar dado
+    // antes desta chamada vale.
+    crate::login_comum::desistir_se_cancelada()?;
     let estado = sorteio(16)?;
     let verificador = sorteio(32)?;
     let desafio = desafio_pkce(&verificador);

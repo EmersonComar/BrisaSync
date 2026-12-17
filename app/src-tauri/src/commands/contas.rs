@@ -242,6 +242,10 @@ pub async fn connect_account(
     // pode levar minutos) e a trava impede que duas conexões disputem o mesmo
     // nome ou o mesmo navegador.
     let _conexao = trava_de_conexao(&state.conexao)?;
+    // Zera o sinal de Cancelar só agora, com a trava em mãos (antes dela,
+    // zeraria o Cancelar da conexão que está aberta). Daqui em diante um
+    // Cancelar vale, mesmo antes de o navegador abrir.
+    crate::login_comum::limpar_cancelamento();
 
     state.rclone.ensure().await?;
 
@@ -378,6 +382,10 @@ pub async fn connect_account(
     let (todos, do_provedor) = nomes_e_contagem(&state, &provider).await?;
     let account_name =
         escolher_nome_da_conta(provider_label(&provider), name.trim(), do_provedor, &todos)?;
+
+    // Cancelado depois do navegador (na troca do código ou na releitura acima):
+    // não cria o remote.
+    crate::login_comum::desistir_se_cancelada()?;
 
     state
         .rclone
