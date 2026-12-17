@@ -80,19 +80,24 @@ fn redige_chaves(texto: &str) -> String {
 }
 
 /// Se em `i` começa uma chave com valor, devolve (onde o valor começa, onde termina).
+///
+/// Aspas podem vir escapadas (`\"`, JSON citado dentro de uma mensagem) e o
+/// `Bearer` pode ser seguido de qualquer espaço em branco (tab, vários espaços).
 fn valor_apos_chave(minusculo: &str, texto: &str, i: usize) -> Option<(usize, usize)> {
     let resto = &minusculo[i..];
     let bytes = texto.as_bytes();
+    let aspa = |b: Option<&u8>| matches!(b, Some(b'"' | b'\\'));
+    let branco = |b: Option<&u8>| b.is_some_and(u8::is_ascii_whitespace);
     let mut j;
-    if resto.starts_with("bearer ") {
-        j = i + 7;
+    if resto.starts_with("bearer") && branco(bytes.get(i + 6)) {
+        j = i + 6;
     } else {
         let chave = CHAVES.iter().find(|k| resto.starts_with(**k))?;
         j = i + chave.len();
-        if bytes.get(j) == Some(&b'"') {
+        while aspa(bytes.get(j)) {
             j += 1;
         }
-        while bytes.get(j) == Some(&b' ') {
+        while branco(bytes.get(j)) {
             j += 1;
         }
         if !matches!(bytes.get(j), Some(b':' | b'=')) {
@@ -100,14 +105,14 @@ fn valor_apos_chave(minusculo: &str, texto: &str, i: usize) -> Option<(usize, us
         }
         j += 1;
     }
-    while bytes.get(j) == Some(&b' ') {
+    while branco(bytes.get(j)) {
         j += 1;
     }
-    if bytes.get(j) == Some(&b'"') {
+    while aspa(bytes.get(j)) {
         j += 1;
     }
     let fim = texto[j..]
-        .find(|c: char| matches!(c, '"' | '&' | ',' | '}') || c.is_whitespace())
+        .find(|c: char| matches!(c, '"' | '\\' | '&' | ',' | '}') || c.is_whitespace())
         .map_or(texto.len(), |p| j + p);
     (fim > j).then_some((j, fim))
 }
@@ -154,6 +159,11 @@ mod tests {
             ),
             ("https://b.s3/x?X-Amz-Signature=abc123&a=b", "abc123"),
             ("https://x/y?sig=abc123", "abc123"),
+            // JSON escapado dentro de texto (corpo de resposta citado num erro)
+            (r#"erro: {\"access_token\":\"ya29.X\"}"#, "ya29.X"),
+            (r#"{\"refresh_token\" : \"abc123\"}"#, "abc123"),
+            ("Authorization: Bearer\tabc123", "abc123"),
+            ("Authorization: Bearer   abc123", "abc123"),
         ] {
             let saida = redigir(entrada, None);
             assert!(!saida.contains(proibido), "{entrada} -> {saida}");
@@ -164,6 +174,11 @@ mod tests {
             "rclone: couldn't connect"
         );
         assert_eq!(redigir("passou: sim", None), "passou: sim");
+        assert_eq!(
+            redigir(r#"{\"access_token\":\"ya29.X\"}"#, None),
+            r#"{\"access_token\":\"***\"}"#
+        );
+        assert_eq!(redigir("bearerX abc", None), "bearerX abc");
     }
 
     #[test]
