@@ -239,7 +239,7 @@ async fn trocar_codigo_em(
         let erro = corpo
             .get("error")
             .and_then(Value::as_str)
-            .unwrap_or("erro desconhecido");
+            .unwrap_or(crate::idioma::texto("erro desconhecido", "unknown error"));
         let detalhe = corpo
             .get("error_description")
             .and_then(Value::as_str)
@@ -460,7 +460,7 @@ mod testes {
 
         for resultado in [google, microsoft, dropbox] {
             let erro = resultado.unwrap_err().to_string();
-            assert!(erro.contains("cancelada"), "{erro}");
+            assert!(erro.contains("cancel"), "{erro}");
         }
         assert!(ainda_cancelada);
     }
@@ -711,6 +711,31 @@ mod testes {
             fluxo.flush().await.unwrap();
         });
         format!("http://127.0.0.1:{porta}/token")
+    }
+
+    /// Recusa sem o campo `error`: em inglês, nada de português no meio.
+    #[tokio::test]
+    async fn recusa_sem_codigo_em_ingles_nao_mistura_portugues() {
+        let _trava = TRAVA.lock().unwrap_or_else(|erro| erro.into_inner());
+        let _idioma = crate::idioma::TRAVA
+            .lock()
+            .unwrap_or_else(|erro| erro.into_inner());
+        crate::idioma::definir("en");
+        let endereco = google_de_mentira(400, "{}").await;
+        let erro = trocar_codigo_em(
+            &endereco,
+            "4/0Ab",
+            "id",
+            "s",
+            "http://127.0.0.1:53682/",
+            "v",
+        )
+        .await
+        .unwrap_err()
+        .to_string();
+        crate::idioma::definir("pt");
+        assert!(!erro.contains("erro desconhecido"), "{erro}");
+        assert!(erro.contains("unknown error"), "{erro}");
     }
 
     #[tokio::test]

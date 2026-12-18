@@ -807,13 +807,14 @@ fn resposta_de_versao_valida(resposta: &Value) -> bool {
 /// Por isso só o campo `error` é aproveitado; um corpo que não seja esse JSON
 /// não é repetido cru.
 fn mensagem_de_erro_rc(body: &str) -> String {
+    let sem_detalhe = || crate::idioma::texto("erro não detalhado", "no error details");
     match serde_json::from_str::<Value>(body) {
         Ok(json) => json
             .get("error")
             .and_then(Value::as_str)
             .map(str::to_string)
-            .unwrap_or_else(|| "erro não detalhado".to_string()),
-        Err(_) => "erro não detalhado".to_string(),
+            .unwrap_or_else(|| sem_detalhe().to_string()),
+        Err(_) => sem_detalhe().to_string(),
     }
 }
 
@@ -837,7 +838,16 @@ mod tests {
     /// Corpo que não é o JSON de erro do RC não é repetido cru.
     #[test]
     fn erro_do_rc_sem_json_nao_repete_corpo() {
+        let _trava = crate::idioma::TRAVA
+            .lock()
+            .unwrap_or_else(|erro| erro.into_inner());
+        crate::idioma::definir("pt");
         assert_eq!(mensagem_de_erro_rc("pass=segredo"), "erro não detalhado");
+        assert_eq!(mensagem_de_erro_rc("{}"), "erro não detalhado");
+        crate::idioma::definir("en");
+        let ingles = mensagem_de_erro_rc("pass=segredo");
+        crate::idioma::definir("pt");
+        assert_eq!(ingles, "no error details");
     }
 
     /// Duas execuções nunca compartilham a senha e ela tem tamanho de sobra.

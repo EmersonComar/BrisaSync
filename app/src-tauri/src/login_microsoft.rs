@@ -320,7 +320,7 @@ async fn trocar_codigo_em(endereco: &str, codigo: &str, verificador: &str) -> Ap
         let erro = corpo
             .get("error")
             .and_then(Value::as_str)
-            .unwrap_or("erro desconhecido");
+            .unwrap_or(crate::idioma::texto("erro desconhecido", "unknown error"));
         let descricao = corpo
             .get("error_description")
             .and_then(Value::as_str)
@@ -497,6 +497,23 @@ mod testes {
             .to_string();
         assert!(erro.contains("token de renovação"), "{erro}");
         assert!(erro.contains("uma hora"), "{erro}");
+    }
+
+    /// Recusa sem o campo `error`: em inglês, nada de português no meio.
+    #[tokio::test]
+    async fn recusa_sem_codigo_em_ingles_nao_mistura_portugues() {
+        let _trava = crate::idioma::TRAVA
+            .lock()
+            .unwrap_or_else(|erro| erro.into_inner());
+        crate::idioma::definir("en");
+        let endereco = microsoft_de_mentira(400, "{}").await;
+        let erro = trocar_codigo_em(&endereco, "codigo", "verificador-teste")
+            .await
+            .unwrap_err()
+            .to_string();
+        crate::idioma::definir("pt");
+        assert!(!erro.contains("erro desconhecido"), "{erro}");
+        assert!(erro.contains("unknown error"), "{erro}");
     }
 
     #[tokio::test]

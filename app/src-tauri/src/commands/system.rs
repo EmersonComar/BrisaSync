@@ -283,8 +283,9 @@ mod shell_do_windows {
         if resultado > 32 {
             Ok(())
         } else {
-            Err(std::io::Error::other(format!(
-                "o Windows não conseguiu abrir o endereço (código {resultado})"
+            Err(std::io::Error::other(crate::idioma::escolhe(
+                format!("o Windows não conseguiu abrir o endereço (código {resultado})"),
+                format!("Windows could not open the address (code {resultado})"),
             )))
         }
     }
