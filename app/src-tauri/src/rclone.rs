@@ -466,6 +466,46 @@ impl Rclone {
         self.call_em(None, method, params, timeout).await
     }
 
+    /// `call` de uma transferência síncrona (envio, download, cópia da aba
+    /// Arquivos). Toda chamada vira uma tarefa no rclone, com um grupo de
+    /// estatísticas (`job/N`) que ele nunca apaga, e o `core/stats` sem grupo
+    /// de `snapshot` soma todos: sem o descarte, os bytes de cada envio
+    /// ficariam para sempre no total da barra de progresso.
+    pub async fn call_transferencia(
+        &self,
+        method: &str,
+        mut params: Value,
+        timeout: Duration,
+    ) -> AppResult<Value> {
+        static PROXIMO: AtomicU64 = AtomicU64::new(0);
+        let grupo = format!(
+            "brisasync/arquivos/{}",
+            PROXIMO.fetch_add(1, Ordering::Relaxed)
+        );
+        params["_group"] = json!(grupo);
+        let resultado = self.call(method, params, timeout).await;
+        self.descartar_estatisticas(None, &grupo).await;
+        resultado
+    }
+
+    /// Apaga do daemon (da `geracao`, se dada) o grupo de estatísticas de uma
+    /// tarefa que terminou (`core/stats-delete`). O `job/status` dela continua
+    /// lá; só o progresso some do `core/stats`. Falha só vira log: no pior
+    /// caso o total fica adiantado, como antes.
+    pub async fn descartar_estatisticas(&self, geracao: Option<u64>, grupo: &str) {
+        if let Err(erro) = self
+            .call_em(
+                geracao,
+                "core/stats-delete",
+                json!({ "group": grupo }),
+                Duration::from_secs(5),
+            )
+            .await
+        {
+            eprintln!("rclone: não foi possível descartar as estatísticas de {grupo}: {erro}");
+        }
+    }
+
     /// `call` que só fala com o daemon da `geracao` esperada. Os ids de tarefa
     /// recomeçam a cada daemon: parar ou consultar a tarefa 3 de um daemon que
     /// já morreu atingiria a tarefa 3 do novo. A geração é conferida sob a

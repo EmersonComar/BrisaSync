@@ -808,7 +808,7 @@ pub async fn upload_file(
             );
             state
                 .rclone
-                .call("sync/copy", corpo, Duration::from_secs(3600))
+                .call_transferencia("sync/copy", corpo, Duration::from_secs(3600))
                 .await?;
         } else {
             let parent = source
@@ -848,7 +848,7 @@ pub async fn upload_file(
                 let copia = caminho_do_backup(&remote_path, now_ms());
                 state
                     .rclone
-                    .call(
+                    .call_transferencia(
                         "operations/copyfile",
                         json!({
                             "srcFs": conta_fs,
@@ -873,7 +873,7 @@ pub async fn upload_file(
             }
             let envio = state
                 .rclone
-                .call(
+                .call_transferencia(
                     "operations/copyfile",
                     corpo,
                     Duration::from_secs(3600),
@@ -1040,7 +1040,7 @@ pub async fn download_file(
         let (tmp, tmp_nome) = reservar_temporario(&target_dir)?;
         let copia = state
             .rclone
-            .call(
+            .call_transferencia(
                 "operations/copyfile",
                 json!({
                     "srcFs": remote_fs(&account, &parent),
@@ -1755,7 +1755,7 @@ pub(crate) async fn espelhar_na_nuvem(
                 }
                 state
                     .rclone
-                    .call(
+                    .call_transferencia(
                         "operations/movefile",
                         json!({
                             "srcFs": fs,

@@ -394,17 +394,17 @@ async fn insistir_nas_paradas(app: &AppHandle, state: &AppState) {
 }
 
 /// O que `job/status` disse de uma tarefa.
-struct Resultado {
-    finished: bool,
-    success: bool,
-    error: String,
+pub(crate) struct Resultado {
+    pub(crate) finished: bool,
+    pub(crate) success: bool,
+    pub(crate) error: String,
     moved: bool,
     log: String,
 }
 
 /// Lê o estado de uma tarefa no rclone. `None` = não deu para ler agora; tenta
 /// de novo no próximo tique (até desistir, ver abaixo).
-async fn ler_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<Resultado> {
+pub(crate) async fn ler_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<Resultado> {
     // Do daemon da tarefa: num daemon novo a mesma id seria de outra rodada.
     // Daemon trocado = erro aqui; a reconciliação de órfãos cuida dela.
     let fetched = state
@@ -430,11 +430,24 @@ async fn ler_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<Resul
                 .and_then(|output| output.get("output"))
                 .and_then(Value::as_str)
                 .unwrap_or_default();
+            let finished = status
+                .get("finished")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            // Tarefa terminada: o grupo de estatísticas dela sairia somado no
+            // `core/stats` de `snapshot` (o rclone não o apaga), e a próxima
+            // rodada já começaria com a barra adiantada. O `job/status` não
+            // depende dele.
+            if finished {
+                if let Some(grupo) = status.get("group").and_then(Value::as_str) {
+                    state
+                        .rclone
+                        .descartar_estatisticas(Some(geracao), grupo)
+                        .await;
+                }
+            }
             Some(Resultado {
-                finished: status
-                    .get("finished")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(true),
+                finished,
                 success: status
                     .get("success")
                     .and_then(Value::as_bool)

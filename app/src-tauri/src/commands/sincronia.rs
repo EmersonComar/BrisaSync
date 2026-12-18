@@ -700,7 +700,9 @@ async fn concluir_parada(state: &AppState, job_id: u64, geracao: u64, log: Optio
     }
 }
 
-/// O log (`output.output`) de uma tarefa já terminada do daemon atual.
+/// O log (`output.output`) de uma tarefa já terminada do daemon atual. De
+/// passagem descarta o grupo de estatísticas dela, como `monitor::ler_tarefa`
+/// faz com as que terminam sozinhas.
 async fn log_da_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<String> {
     if geracao != state.rclone.geracao() || !state.rclone.is_running().await {
         return None;
@@ -715,6 +717,12 @@ async fn log_da_tarefa(state: &AppState, job_id: u64, geracao: u64) -> Option<St
         )
         .await
         .ok()?;
+    if let Some(grupo) = status.get("group").and_then(Value::as_str) {
+        state
+            .rclone
+            .descartar_estatisticas(Some(geracao), grupo)
+            .await;
+    }
     status
         .get("output")
         .and_then(|output| output.get("output"))
@@ -880,8 +888,11 @@ pub(crate) fn mesma_configuracao(antes: &Profile, agora: &Profile) -> bool {
 
 /// Grupo de estatísticas da rodada (`_group`): o `job/status` o devolve, e é
 /// como uma rodada cuja resposta ao `sync/bisync` se perdeu é reencontrada.
-/// Conferido no rclone 1.75.2. O app só lê estatísticas globais (`core/stats`
-/// sem grupo), então o grupo não muda o progresso exibido.
+/// Conferido no rclone 1.75.2. O progresso exibido vem do `core/stats` sem
+/// grupo, que soma todos os grupos guardados no daemon — inclusive os de
+/// tarefas terminadas, que o rclone não apaga. Por isso o grupo é descartado
+/// (`core/stats-delete`) quando a rodada termina (`monitor::ler_tarefa`) ou é
+/// parada (`log_da_tarefa`).
 pub(crate) fn grupo_da_rodada(profile_id: &str, agora: u64) -> String {
     format!("brisasync/{profile_id}/{agora}")
 }

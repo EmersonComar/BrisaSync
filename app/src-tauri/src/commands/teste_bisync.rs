@@ -1598,3 +1598,92 @@ async fn pasta_das_travas_e_o_workdir_do_bisync_mesmo_com_rclone_cache_dir() {
         "{saida}"
     );
 }
+
+/// Bytes, total e transferências do `core/stats` sem grupo — o que
+/// `snapshot` mostra na barra de progresso.
+async fn estatisticas_globais(rclone: &Rclone) -> (u64, u64, u64) {
+    let stats = rclone
+        .call("core/stats", json!({}), Duration::from_secs(5))
+        .await
+        .expect("core/stats");
+    (
+        stats["bytes"].as_u64().unwrap_or(0),
+        stats["totalBytes"].as_u64().unwrap_or(0),
+        stats["transfers"].as_u64().unwrap_or(0),
+    )
+}
+
+/// O `core/stats` sem grupo soma todos os grupos guardados no daemon, e o
+/// rclone não apaga o de uma tarefa que terminou: sem o descarte, a próxima
+/// rodada já começaria com os bytes das anteriores na barra de progresso.
+#[tokio::test]
+async fn rodada_concluida_nao_deixa_estatisticas_no_daemon() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI"
+        );
+        eprintln!("rclone não encontrado: teste pulado");
+        return;
+    }
+    let raiz = pasta_temporaria("stats");
+    let (base, local) = (raiz.join("base"), raiz.join("local"));
+    escrever(&base.join("nuvem"), "da-nuvem.txt", "conteudo da nuvem");
+    escrever(&local, "do-computador.txt", "conteudo local");
+
+    let conta = conta_de_teste("stats", &base);
+    let state = crate::state::AppState::load(raiz.join("dados"));
+    let _limpeza = LimpezaDoCache::preparar(&state, &raiz).await;
+    state
+        .profiles
+        .lock()
+        .await
+        .push(perfil_real("p-stats", &conta, &local));
+    super::start_profile_inner(&state, "p-stats", false, false, false)
+        .await
+        .expect("rodada");
+    let ids = state.running_job_ids().await;
+    assert_eq!(ids.len(), 1);
+    let geracao = state.rclone.geracao();
+
+    // Como o monitor: lê a tarefa até ela terminar.
+    let mut terminou = false;
+    for _ in 0..240 {
+        if let Some(resultado) = crate::monitor::ler_tarefa(&state, ids[0], geracao).await {
+            if resultado.finished {
+                assert!(resultado.success, "{}", resultado.error);
+                terminou = true;
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(terminou, "a rodada não terminou");
+    assert!(local.join("da-nuvem.txt").is_file());
+    assert_eq!(
+        estatisticas_globais(&state.rclone).await,
+        (0, 0, 0),
+        "o grupo da rodada concluída ficou no daemon"
+    );
+
+    // Envio da aba Arquivos: também não fica somado.
+    let envio = state
+        .rclone
+        .call_transferencia(
+            "operations/copyfile",
+            json!({
+                "srcFs": local.to_string_lossy(),
+                "srcRemote": "do-computador.txt",
+                "dstFs": base.to_string_lossy(),
+                "dstRemote": "copia.txt",
+            }),
+            Duration::from_secs(30),
+        )
+        .await;
+    assert!(envio.is_ok(), "{envio:?}");
+    assert!(base.join("copia.txt").is_file());
+    assert_eq!(estatisticas_globais(&state.rclone).await, (0, 0, 0));
+
+    state.rclone.stop().await;
+    let _ = fs::remove_dir_all(&raiz);
+}
