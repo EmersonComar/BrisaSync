@@ -144,14 +144,15 @@ pub(crate) fn escritas_locais(log: &str) -> Option<Vec<String>> {
 pub(super) fn relativo(caminho: &str, base: &str) -> String {
     let caminho = sem_sufixo_do_remote(caminho.trim());
     let caminho = caminho.as_str();
-    let base = base.trim_end_matches('/');
+    let base = base.trim_end_matches(['/', '\\']);
     if base.is_empty() {
         return caminho.to_string();
     }
-    if let Some(resto) = caminho.strip_prefix(base) {
-        // Caminho local: a base termina antes de uma barra. Remoto (`gdrive:x`):
-        // o separador é o próprio `:`.
-        if let Some(limpo) = resto.strip_prefix('/') {
+    if let Some(resto) = sem_a_base(caminho, base) {
+        // Caminho local: a base termina antes de uma barra (no Windows, `\`:
+        // o rclone escreve `C:\Docs\` + `sub/x.txt`). Remoto (`gdrive:x`): o
+        // separador é o próprio `:`.
+        if let Some(limpo) = resto.strip_prefix(['/', '\\']) {
             return limpo.to_string();
         }
         if base.ends_with(':') {
@@ -169,6 +170,25 @@ pub(super) fn relativo(caminho: &str, base: &str) -> String {
         }
     }
     caminho.to_string()
+}
+
+/// `caminho` sem o começo `base`. Com letra de unidade (`C:\…`), a caixa não
+/// conta: o Windows não a diferencia, e o caminho do perfil pode ter vindo
+/// escrito de outro jeito (`c:\users\…`).
+fn sem_a_base<'a>(caminho: &'a str, base: &str) -> Option<&'a str> {
+    if let Some(resto) = caminho.strip_prefix(base) {
+        return Some(resto);
+    }
+    let unidade = base.as_bytes();
+    let tem_unidade = unidade.len() >= 2
+        && unidade[0].is_ascii_alphabetic()
+        && unidade[1] == b':'
+        && unidade.get(2).is_none_or(|c| *c == b'\\' || *c == b'/');
+    if !tem_unidade || !caminho.is_char_boundary(base.len()) {
+        return None;
+    }
+    let (inicio, resto) = caminho.split_at(base.len());
+    inicio.eq_ignore_ascii_case(base).then_some(resto)
 }
 
 /// O rclone acrescenta ao nome do remote um sufixo `{xxxxx}` quando a conta é
@@ -789,6 +809,40 @@ mod tests {
         assert_eq!(
             file_changes(log, "Teste1:", "/home/ana/Brisa").files,
             vec![mudanca("My Photos/brisa.png", "sent")]
+        );
+    }
+
+    #[test]
+    fn caminho_do_windows_fica_relativo_a_pasta() {
+        // `bilib.FsPath` do rclone: base local com `\` e barra final, e o
+        // resto do caminho com `/` (`C:\Users\a\Docs\` + `sub/x.txt`).
+        assert_eq!(
+            relativo(r"C:\Users\a\Docs\sub/x.txt", r"C:\Users\a\Docs"),
+            "sub/x.txt"
+        );
+        assert_eq!(
+            relativo(r"C:\Users\a\Docs\x.txt", r"C:\Users\a\Docs\"),
+            "x.txt"
+        );
+        // A letra da unidade (e o resto) pode vir com outra caixa.
+        assert_eq!(
+            relativo(r"c:\users\a\docs\sub/x.txt", r"C:\Users\a\Docs"),
+            "sub/x.txt"
+        );
+        // Prefixo que não termina num separador não é a mesma pasta.
+        assert_eq!(
+            relativo(r"C:\Users\a\Docs2\x.txt", r"C:\Users\a\Docs"),
+            r"C:\Users\a\Docs2\x.txt"
+        );
+        // Fora do Windows a caixa continua valendo.
+        assert_eq!(
+            relativo("/home/ana/brisa/x.txt", "/home/ana/Brisa"),
+            "/home/ana/brisa/x.txt"
+        );
+        let log = r"2026/12/16 20:51:13 INFO  : - Path1    Queue copy to Path2       - C:\Users\a\Docs\sub/Relatório - final.docx";
+        assert_eq!(
+            file_changes(log, "gdrive:Docs", r"C:\Users\a\Docs").files,
+            vec![mudanca("sub/Relatório - final.docx", "received")]
         );
     }
 
