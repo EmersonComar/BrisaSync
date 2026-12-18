@@ -106,7 +106,11 @@ export default function App() {
   // Pedido de saída vindo da bandeja (ou de Ajustes) com tarefa rodando:
   // `hidden` diz se a janela estava escondida — ao "continuar em segundo plano"
   // ela volta a sumir em vez de ficar aberta à toa.
-  const [exitRequest, setExitRequest] = useState<{ hidden: boolean } | null>(null);
+  const [exitRequest, setExitRequest] = useState<{
+    hidden: boolean;
+    syncing: boolean;
+    transferring: boolean;
+  } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   // Assina o idioma: trocar de idioma em Ajustes redesenha o app inteiro,
   // inclusive os rótulos memorizados da paleta de comandos.
@@ -376,7 +380,17 @@ export default function App() {
       // “Sair” com sincronização rodando: o Rust trouxe a janela à frente e
       // pediu a pergunta. O texto vem do estado da interface, sempre atualizado.
       subscribe("ui://confirm-exit", (payload) => {
-        setExitRequest({ hidden: payload === true });
+        const pedido = (payload ?? {}) as {
+          hidden?: boolean;
+          syncing?: boolean;
+          transferring?: boolean;
+        };
+        setExitRequest({
+          hidden: pedido.hidden === true,
+          // Sem detalhe (aviso antigo), vale o texto da sincronização.
+          syncing: pedido.syncing !== false,
+          transferring: pedido.transferring === true,
+        });
       }),
     ];
     return () => {
@@ -775,11 +789,20 @@ export default function App() {
             </>
           }
         >
-          <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
-            {tr(
-              "A sincronização está rodando agora. Se o app for encerrado no meio, a próxima execução pode precisar refazer a comparação da pasta inteira.",
-            )}
-          </p>
+          {exitRequest.syncing ? (
+            <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
+              {tr(
+                "A sincronização está rodando agora. Se o app for encerrado no meio, a próxima execução pode precisar refazer a comparação da pasta inteira.",
+              )}
+            </p>
+          ) : null}
+          {exitRequest.transferring ? (
+            <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
+              {tr(
+                "Há um envio ou download da aba Arquivos em andamento. Se o app for encerrado agora, ele é interrompido e o arquivo fica incompleto.",
+              )}
+            </p>
+          ) : null}
           {snapshot.jobs > 0 ? (
             <p style={{ fontSize: "var(--fs-md)", color: "var(--muted)" }}>
               {tr(

@@ -218,17 +218,17 @@ pub fn decidir_fechamento(encerra_ao_fechar: bool, ha_tarefa: bool) -> Fechament
 /// "Sair" na bandeja e o botão de Ajustes passam por aqui.
 ///
 /// Sem tarefa em andamento, encerra na hora: perguntar por nada só atrapalha.
-/// Com sincronização rodando, a janela volta à frente com a pergunta — matar o
-/// app no meio de um bisync é justamente o que obriga a ressincronização
-/// completa na próxima abertura.
+/// Com sincronização (ou envio/download da aba Arquivos) rodando, a janela
+/// volta à frente com a pergunta — matar o app no meio de um bisync é
+/// justamente o que obriga a ressincronização completa na próxima abertura.
 pub fn pedir_saida(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let ativo = {
+        let atividade = {
             let estado = app.state::<crate::state::AppState>();
-            !estado.pastas_em_andamento().await.is_empty()
+            atividade_na_saida(&estado).await
         };
-        if !ativo {
+        if !atividade.sincronizando && !atividade.transferindo {
             app.exit(0);
             return;
         }
@@ -244,8 +244,32 @@ pub fn pedir_saida(app: &AppHandle) {
         }
         // A interface monta a pergunta (três botões, "Continuar em segundo
         // plano" no padrão). A bandeja não tem como oferecer três opções.
-        let _ = app.emit("ui://confirm-exit", escondida);
+        let _ = app.emit(
+            "ui://confirm-exit",
+            serde_json::json!({
+                "hidden": escondida,
+                "syncing": atividade.sincronizando,
+                "transferring": atividade.transferindo,
+            }),
+        );
     });
+}
+
+/// O que está em andamento na hora de sair.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AtividadeNaSaida {
+    /// Pasta sincronizando ou em preparação.
+    pub sincronizando: bool,
+    /// Envio ou download da aba Arquivos (pode ser fora de pasta sincronizada):
+    /// sair no meio deixa `.partial`/`.tmp` na pasta do usuário.
+    pub transferindo: bool,
+}
+
+pub(crate) async fn atividade_na_saida(estado: &crate::state::AppState) -> AtividadeNaSaida {
+    AtividadeNaSaida {
+        sincronizando: !estado.pastas_em_andamento().await.is_empty(),
+        transferindo: estado.transferencias.load(Ordering::SeqCst) > 0,
+    }
 }
 
 /// Primeiro fechamento da janela: explica uma única vez que o app não morreu,
@@ -334,7 +358,30 @@ pub fn init(app: &mut App) -> tauri::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bytes, decidir_fechamento, icone, Estado, Fechamento};
+    use super::{atividade_na_saida, bytes, decidir_fechamento, icone, Estado, Fechamento};
+
+    /// Envio/download da aba Arquivos fora de pasta sincronizada também é
+    /// atividade: sair no meio deixa `.partial`/`.tmp` na pasta do usuário.
+    #[tokio::test]
+    async fn transferencia_da_aba_arquivos_conta_como_atividade_na_saida() {
+        let dir = std::env::temp_dir().join(format!("brisasync-saida-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("pasta temporária");
+        let state = crate::state::AppState::load(dir.clone());
+
+        let parado = atividade_na_saida(&state).await;
+        assert!(!parado.sincronizando && !parado.transferindo);
+
+        let transferencia = crate::state::Transferencia::comecar(&state)
+            .await
+            .expect("transferência");
+        let ativo = atividade_na_saida(&state).await;
+        assert!(ativo.transferindo);
+        assert!(!ativo.sincronizando);
+        drop(transferencia);
+
+        assert!(!atividade_na_saida(&state).await.transferindo);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Fechar a janela com "encerra o app" ligado e uma tarefa rodando não
     /// pode matar o bisync no meio: primeiro pergunta.

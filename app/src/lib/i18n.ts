@@ -256,6 +256,8 @@ const EN: Record<string, string> = {
   "Continuar em segundo plano": "Keep running in the background",
   "A sincronização está rodando agora. Se o app for encerrado no meio, a próxima execução pode precisar refazer a comparação da pasta inteira.":
     "A sync is running right now. If the app quits in the middle, the next run may have to compare the whole folder again.",
+  "Há um envio ou download da aba Arquivos em andamento. Se o app for encerrado agora, ele é interrompido e o arquivo fica incompleto.":
+    "An upload or download from the Files tab is in progress. If the app quits now, it stops and the file is left incomplete.",
   "Fechar a janela encerra o app": "Closing the window quits the app",
   "Desligado, a janela some e o BrisaSync continua sincronizando na bandeja.":
     "Left off, the window disappears and BrisaSync keeps syncing from the tray.",
