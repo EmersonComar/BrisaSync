@@ -81,7 +81,8 @@ fn pastas_de_dados_do_sistema() -> Vec<PathBuf> {
 }
 
 /// Caminho que dá para pôr entre aspas no `Exec` sem escape (a especificação
-/// pede escape de `"`, `` ` ``, `$` e `\`, que é fácil de errar).
+/// pede escape de `"`, `` ` ``, `$` e `\`, que é fácil de errar). O `%` é
+/// aceito: vira `%%` em `conteudo_do_atalho`.
 fn caminho_simples(caminho: &str) -> bool {
     !caminho.is_empty()
         && Path::new(caminho).is_absolute()
@@ -91,6 +92,8 @@ fn caminho_simples(caminho: &str) -> bool {
 }
 
 pub(crate) fn conteudo_do_atalho(appimage: &str, icone: &str) -> String {
+    // No `Exec`, `%` abre um código de campo (`%f`, `%u`…); o literal é `%%`.
+    let appimage = appimage.replace('%', "%%");
     format!(
         "[Desktop Entry]\n\
          Type=Application\n\
@@ -267,6 +270,28 @@ mod testes {
             )
             .unwrap(),
             Acao::Criado
+        );
+        let _ = fs::remove_dir_all(base);
+    }
+
+    /// `%` no `Exec` abre um código de campo (`%f`, `%u`…): a especificação
+    /// pede `%%` para o caractere literal. No `Icon` não há códigos.
+    #[test]
+    fn porcento_no_caminho_vira_porcento_duplo_no_exec() {
+        let base = base_de_teste("porcento");
+        assert_eq!(
+            instalar(&base, Path::new("/home/ana/100%u/B.AppImage"), false).unwrap(),
+            Acao::Criado
+        );
+        let texto = fs::read_to_string(base.join("applications/BrisaSync.desktop")).unwrap();
+        assert!(
+            texto.contains("Exec=\"/home/ana/100%%u/B.AppImage\"\n"),
+            "{texto}"
+        );
+        // Segunda vez, nada muda.
+        assert_eq!(
+            instalar(&base, Path::new("/home/ana/100%u/B.AppImage"), false).unwrap(),
+            Acao::JaEstavaCerto
         );
         let _ = fs::remove_dir_all(base);
     }
