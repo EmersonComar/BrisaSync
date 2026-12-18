@@ -403,7 +403,7 @@ export function Folders({
           </p>
           <p style={{ fontSize: "var(--fs-md)", color: "var(--text-soft)" }}>
             {t(
-              "Se as alterações são suas, confirme e elas serão copiadas para o outro lado. Se não tem certeza, ressincronize: em cada arquivo fica a versão mais nova, e a outra é guardada na lixeira.",
+              "Se as alterações são suas, confirme e elas serão copiadas para o outro lado, junto com as exclusões que houver, sem o limite de segurança de exclusões. Se não tem certeza, ressincronize: em cada arquivo fica a versão mais nova, e a outra é guardada na lixeira.",
             )}
           </p>
         </Modal>

@@ -412,7 +412,7 @@ pub(crate) async fn limpar_travas_do_bisync(state: &AppState) -> usize {
         .lock()
         .await
         .iter()
-        .map(|profile| nome_da_sessao_do_bisync(&profile.remote(), &profile.local_path))
+        .flat_map(|profile| nomes_possiveis_da_sessao(&profile.remote(), &profile.local_path))
         .collect();
     let com_tarefa = daemon_tem_job(state).await;
     let daemon = pid_do_daemon_ocioso(state.rclone.pid().await, com_tarefa);
@@ -1836,21 +1836,38 @@ pub(crate) fn caminho_local_como_o_rclone(caminho: &str, windows: bool) -> Strin
 }
 
 /// Nome que o bisync dá aos arquivos de trabalho do par (listas e trava
-/// `.lck`): o `SessionName` do rclone 1.76.
+/// `.lck`): o `SessionName` do rclone 1.76, para um remote sem sufixo.
+#[cfg(test)]
 pub(crate) fn nome_da_sessao_do_bisync(remoto: &str, local: &str) -> String {
-    let local = caminho_local_como_o_rclone(local, cfg!(windows));
-    format!(
-        "{}..{}",
-        sem_trecho_entre_chaves(&canonico_do_bisync(remoto)),
-        sem_trecho_entre_chaves(&canonico_do_bisync(&local))
-    )
+    nomes_possiveis_da_sessao(remoto, local)[0].clone()
+}
+
+/// Os dois nomes que a sessão do par pode ter. O rclone tira o primeiro
+/// `{…}` de cada lado, mas um remote com opção sobrescrita (o Google Drive,
+/// pelas opções `--drive-*` do daemon) ganha o sufixo `{xxxxx}`, e é esse
+/// sufixo que sai: o `{…}` do caminho do usuário fica no nome. Como o app não
+/// sabe ao certo quais remotes ganham sufixo, aceita os dois.
+pub(crate) fn nomes_possiveis_da_sessao(remoto: &str, local: &str) -> [String; 2] {
+    let local = sem_trecho_entre_chaves(&canonico_do_bisync(&caminho_local_como_o_rclone(
+        local,
+        cfg!(windows),
+    )));
+    let remoto = canonico_do_bisync(remoto);
+    [
+        format!("{}..{local}", sem_trecho_entre_chaves(&remoto)),
+        format!("{remoto}..{local}"),
+    ]
 }
 
 /// Recusa o par cujos caminhos, juntos, passam do limite do nome de arquivo.
 /// Sem isto o rclone não consegue criar a trava e responde "prior lock file
 /// found" — mensagem que manda limpar uma trava que nem existe.
 pub(crate) fn validar_tamanho_da_sessao(remoto: &str, local: &str) -> AppResult<()> {
-    let tamanho = nome_da_sessao_do_bisync(remoto, local).len();
+    let tamanho = nomes_possiveis_da_sessao(remoto, local)
+        .iter()
+        .map(String::len)
+        .max()
+        .unwrap_or_default();
     if tamanho <= MAIOR_SESSAO_DO_BISYNC {
         return Ok(());
     }
@@ -3580,6 +3597,12 @@ mod tests {
         assert_eq!(
             nome_da_sessao_do_bisync("gd:Fotos {2020}", "/home/a"),
             "gd_Fotos_..home_a"
+        );
+        // Remote com sufixo de opção sobrescrita (`nu{AW2gU}:Fotos {2020}`):
+        // conferido no rclone 1.76.1, o `{2020}` fica no nome.
+        assert_eq!(
+            super::nomes_possiveis_da_sessao("gd:Fotos {2020}", "/home/a {b}"),
+            ["gd_Fotos_..home_a_", "gd_Fotos_{2020}..home_a_"]
         );
     }
 

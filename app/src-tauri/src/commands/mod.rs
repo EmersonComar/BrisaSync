@@ -120,19 +120,35 @@ pub(super) fn new_id() -> String {
     format!("{}-{}", now_ms(), COUNTER.fetch_add(1, Ordering::Relaxed))
 }
 
+const PRAZO_DO_DUMP: std::time::Duration = std::time::Duration::from_secs(15);
+
 /// `rclone config dump` — a configuração inteira, com os tokens.
 pub(crate) async fn dump_da_configuracao(state: &AppState) -> AppResult<HashMap<String, Value>> {
     let binary = state.rclone.binary().await?;
     // Roda a cada tela que lista contas: sem `sem_console` seria uma janela de
     // console piscando a cada navegação no Windows.
     let mut command = tokio::process::Command::new(binary);
-    command.args(["config", "dump"]).sem_console();
-    let output = command.output().await.map_err(|error| {
-        AppError::new(crate::idioma::escolhe(
-            format!("não foi possível ler a configuração do rclone: {error}"),
-            format!("could not read the rclone configuration: {error}"),
-        ))
-    })?;
+    command
+        .args(["config", "dump"])
+        .sem_console()
+        .kill_on_drop(true);
+    // Com prazo: quem chama pode estar segurando a trava das pastas
+    // (`delete_account`, `create_profile`), e um rclone travado pararia o
+    // monitor e o autosync junto.
+    let output = tokio::time::timeout(PRAZO_DO_DUMP, command.output())
+        .await
+        .map_err(|_| {
+            AppError::new(crate::idioma::escolhe(
+                "o rclone demorou demais para ler a configuração".to_string(),
+                "rclone took too long to read the configuration".to_string(),
+            ))
+        })?
+        .map_err(|error| {
+            AppError::new(crate::idioma::escolhe(
+                format!("não foi possível ler a configuração do rclone: {error}"),
+                format!("could not read the rclone configuration: {error}"),
+            ))
+        })?;
 
     if !output.status.success() {
         return Err(AppError::new(crate::idioma::escolhe(
