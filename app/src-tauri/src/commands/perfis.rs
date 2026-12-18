@@ -131,6 +131,17 @@ pub async fn list_profiles(state: State<'_, AppState>) -> AppResult<Vec<Profile>
     Ok(state.profiles.lock().await.clone())
 }
 
+/// Recusa uma pasta cuja conta não está (mais) conectada.
+fn exigir_conta_conectada(contas: &[Account], conta: &str) -> AppResult<()> {
+    if contas.iter().any(|account| account.name == conta) {
+        return Ok(());
+    }
+    Err(AppError::new(crate::idioma::texto(
+        "selecione uma conta conectada",
+        "select a connected account",
+    )))
+}
+
 #[tauri::command]
 pub async fn create_profile(
     app: AppHandle,
@@ -138,16 +149,11 @@ pub async fn create_profile(
     input: NewProfile,
 ) -> AppResult<Profile> {
     let accounts = list_accounts_inner(&state).await?;
+    exigir_conta_conectada(&accounts, &input.account)?;
     let provedor = accounts
         .iter()
         .find(|account| account.name == input.account)
         .map(|account| account.provider.clone());
-    if provedor.is_none() {
-        return Err(AppError::new(crate::idioma::texto(
-            "selecione uma conta conectada",
-            "select a connected account",
-        )));
-    }
     if input.local_path.trim().is_empty() {
         return Err(AppError::new(crate::idioma::texto(
             "escolha uma pasta local",
@@ -183,6 +189,12 @@ pub async fn create_profile(
         // Validação e gravação sob o mesmo lock: duas criações simultâneas não
         // passam juntas pela checagem de sobreposição.
         let mut profiles = state.profiles.lock().await;
+        // `delete_account` confere as pastas e apaga o remote segurando esta
+        // mesma trava: relida aqui, a conta ou ainda existe (e a remoção vai
+        // ver esta pasta) ou já sumiu (e a pasta é recusada). Sem isso a pasta
+        // podia nascer apontando para uma conta apagada.
+        let dump = dump_da_configuracao(&state).await?;
+        exigir_conta_conectada(&contas_do_dump(dump), &profile.account)?;
         validar_sem_sobreposicao_em(
             &profiles,
             None,
@@ -400,6 +412,21 @@ pub async fn delete_profile(
 #[cfg(test)]
 mod testes_caminhos {
     use super::*;
+
+    /// A conta é conferida de novo sob a trava de `profiles`, com a lista
+    /// relida: uma conta apagada no meio da criação recusa a pasta.
+    #[test]
+    fn pasta_exige_conta_ainda_conectada() {
+        let conta = |nome: &str| crate::models::Account {
+            name: nome.into(),
+            provider: "drive".into(),
+            label: "Google Drive".into(),
+            client_origem: "rclone".into(),
+        };
+        assert!(exigir_conta_conectada(&[conta("A"), conta("B")], "A").is_ok());
+        assert!(exigir_conta_conectada(&[conta("B")], "A").is_err());
+        assert!(exigir_conta_conectada(&[], "A").is_err());
+    }
 
     fn perfil(remote: &str, local: &str) -> Profile {
         Profile {

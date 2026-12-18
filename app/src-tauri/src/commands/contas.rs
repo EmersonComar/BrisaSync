@@ -465,9 +465,15 @@ pub async fn delete_account(
     state: State<'_, AppState>,
     account: String,
 ) -> AppResult<()> {
+    // Pode ser o primeiro comando depois de abrir o app: garante o daemon.
+    state.rclone.ensure().await?;
+    // Da conferência das pastas até o `config/delete`, a trava de `profiles`
+    // fica presa: `create_profile` reconfere a conta sob ela, então uma pasta
+    // nova ou entra antes (e a remoção a vê) ou é recusada depois. Ordem das
+    // travas (state.rs): aqui não se toma `admissao`.
+    let profiles = state.profiles.lock().await;
     // O rclone.conf é compartilhado: remotes de outros tipos (s3, crypt…) não
     // são do app e não podem ser apagados por aqui.
-    state.rclone.ensure().await?;
     let dump = dump_da_configuracao(&state).await?;
     let todas: Vec<String> = dump.keys().cloned().collect();
     if !contas_do_dump(dump).iter().any(|item| item.name == account) {
@@ -477,14 +483,11 @@ pub async fn delete_account(
         )));
     }
 
-    let usando: Vec<String> = {
-        let profiles = state.profiles.lock().await;
-        profiles
-            .iter()
-            .filter(|profile| profile.account == account)
-            .map(|profile| profile.remote_path.clone())
-            .collect()
-    };
+    let usando: Vec<String> = profiles
+        .iter()
+        .filter(|profile| profile.account == account)
+        .map(|profile| profile.remote_path.clone())
+        .collect();
 
     if !usando.is_empty() {
         let lista = usando
@@ -498,8 +501,6 @@ pub async fn delete_account(
         )));
     }
 
-    // Pode ser o primeiro comando depois de abrir o app: garante o daemon.
-    state.rclone.ensure().await?;
     state
         .rclone
         .call(
@@ -508,6 +509,7 @@ pub async fn delete_account(
             Duration::from_secs(20),
         )
         .await?;
+    drop(profiles);
 
     limpar_cache_da_conta(&state, &account, &todas).await;
     esquecer_cota_da_conta(&state, &account).await;
