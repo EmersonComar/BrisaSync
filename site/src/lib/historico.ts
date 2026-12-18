@@ -14,6 +14,14 @@ export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = {
   versao: "1.2.0",
   candidatas: [
     {
+      versao: "1.2.0-rc.8",
+      data: "2026-12-18",
+      texto: {
+        pt: "Correções de uma revisão completa antes da versão estável: o .deb volta a instalar no Debian e no Ubuntu, o tamanho das pastas na aba Arquivos fica certo e a sincronização explica melhor por que parou.",
+        en: "Fixes from a full review before the stable release: the .deb installs again on Debian and Ubuntu, folder sizes in the Files tab are right, and syncing explains better why it stopped.",
+      },
+    },
+    {
       versao: "1.2.0-rc.7",
       data: "2026-12-15",
       texto: {
