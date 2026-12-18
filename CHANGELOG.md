@@ -2,6 +2,25 @@
 
 Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui.
 
+## 1.2.0-rc.8 — 2026-12-18
+
+Oitava versão candidata (Release Candidate): correções de uma revisão completa antes da versão estável, com o pacote .deb instalável de novo no Debian e no Ubuntu.
+
+- No Linux, o .deb e o .rpm passam a usar a biblioteca Ayatana para o ícone da bandeja. O .deb da rc.7 pedia um pacote que não existe no Debian 12 e 13 nem no Ubuntu 24.04, e a instalação pelo apt travava.
+- Na aba Arquivos, o tamanho de uma pasta mede só aquela pasta, e não a conta inteira.
+- Quando o motor de sincronização interrompe uma rodada, a Atividade mostra o motivo real, e falhas passageiras de rede são tentadas de novo.
+- Quando todos os arquivos de um dos lados aparecem alterados de uma vez (por exemplo, depois de uma mudança de relógio ou de a pasta ser copiada por cima), a pasta para e pergunta se você confirma as alterações ou prefere ressincronizar. Antes, ela falhava em toda rodada.
+- Travas deixadas por uma sincronização interrompida voltam a ser removidas sozinhas, também em pastas com { } no nome e quando a variável RCLONE_CACHE_DIR está definida.
+- A barra de progresso não soma mais os bytes das sincronizações anteriores.
+- Sair do app durante um envio ou download da aba Arquivos pede confirmação antes.
+- Cancelar a conexão de uma conta funciona mesmo antes de o navegador abrir, e a cota de uma conta removida some da tela.
+- Contas cuja cota não tem total, como alguns servidores Nextcloud, mostram o espaço usado em vez de “lendo…”.
+- A tela Conflitos aberta se atualiza quando uma rodada termina.
+- Erros do arquivo de credenciais do Google aparecem traduzidos, e com o app em inglês não sobram trechos em português.
+- Na Atividade, nomes de arquivo com “ - ” não são mais cortados, e no Windows os caminhos aparecem relativos à pasta.
+- Pastas do OneDrive e do Dropbox cujos caminhos diferem só em maiúsculas e minúsculas são reconhecidas como a mesma pasta.
+- No AppImage, o atalho do menu funciona mesmo com % no caminho do arquivo.
+
 ## 1.2.0-rc.7 — 2026-12-15
 
 Sétima versão candidata (Release Candidate): motor de sincronização atualizado para o rclone 1.76.1.
