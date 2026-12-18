@@ -13,9 +13,10 @@
 //! seria segredo, e ainda expira em dois anos. O `client_id` abaixo é público
 //! por natureza, como o do próprio rclone.
 //!
-//! Sem PKCE, de propósito: o rclone também não usa, e o código sai de um laço
-//! que só escuta em `localhost` e vale por poucos minutos — é o mesmo desenho
-//! que o Google recomenda para aplicativo instalado.
+//! Com PKCE (S256, `login_comum::par_pkce`): o código sai de um laço que só
+//! escuta em `localhost`, vale por poucos minutos e só é trocado por token com
+//! o verificador que ficou no app — o desenho recomendado para aplicativo
+//! instalado sem `client_secret`.
 
 use crate::error::AppResult;
 use serde_json::{json, Value};

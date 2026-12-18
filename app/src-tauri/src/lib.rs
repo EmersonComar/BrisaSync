@@ -41,7 +41,6 @@ pub fn run() {
     appimage::integrar();
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
         // Primeiro plugin da lista: se já existe um BrisaSync rodando, esta instância
         // avisa a outra e termina em vez de abrir um segundo motor de sincronização.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -55,6 +54,7 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
@@ -235,5 +235,21 @@ mod testes_do_id_da_janela {
         assert!(flatpak
             .lines()
             .any(|l| l == "StartupWMClass=app.brisasync.BrisaSync"));
+    }
+}
+
+#[cfg(test)]
+mod testes_dos_plugins {
+    /// A documentação do `tauri-plugin-single-instance` pede que ele seja o
+    /// primeiro plugin: assim a segunda instância avisa a primeira e sai antes
+    /// de qualquer outro plugin iniciar.
+    #[test]
+    fn instancia_unica_e_o_primeiro_plugin() {
+        let fonte = include_str!("lib.rs");
+        let primeiro = fonte.find(".plugin(").expect("lista de plugins no Builder");
+        assert!(
+            fonte[primeiro..].starts_with(".plugin(tauri_plugin_single_instance::init"),
+            "o primeiro `.plugin(` precisa ser o do single-instance"
+        );
     }
 }
