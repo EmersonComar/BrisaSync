@@ -53,10 +53,7 @@ pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> ArquivosDaRo
 
     for raw in log.lines() {
         let line = clean_error(raw);
-        let Some((_, resto)) = line.split_once(" - ") else {
-            continue;
-        };
-        let Some((descricao, caminho)) = resto.rsplit_once(" - ") else {
+        let Some((descricao, caminho)) = linha_de_fila(&line) else {
             continue;
         };
 
@@ -98,6 +95,23 @@ pub(super) fn file_changes(log: &str, remote: &str, local: &str) -> ArquivosDaRo
     rodada
 }
 
+/// Separa uma linha de fila do bisync (já sem cores) em descrição e caminho:
+/// `- Path1    Queue copy to Path2    - /home/ana/Brisa/Relatório - final.docx`
+/// → (`Path1    Queue copy to Path2`, `/home/ana/Brisa/Relatório - final.docx`).
+/// O caminho começa no primeiro " - " depois da ação: cortar no último " - "
+/// partia nomes como "Relatório - final.docx". `None` para as outras linhas.
+fn linha_de_fila(line: &str) -> Option<(&str, &str)> {
+    const ACOES: [&str; 3] = ["Queue copy to Path1", "Queue copy to Path2", "Queue delete"];
+    let (_, resto) = line.split_once(" - ")?;
+    let fim_da_acao = ACOES
+        .iter()
+        .filter_map(|acao| resto.find(acao).map(|inicio| inicio + acao.len()))
+        .min()?;
+    let (descricao, depois) = resto.split_at(fim_da_acao);
+    let (_, caminho) = depois.split_once(" - ")?;
+    Some((descricao, caminho))
+}
+
 /// Caminhos da pasta local que o próprio rclone escreveu ou apagou na rodada.
 /// As linhas de fila trazem o destino: no lado local (`Path2`), o caminho
 /// absoluto. O observador de arquivos usa isso para separar os eventos do
@@ -111,10 +125,7 @@ pub(crate) fn escritas_locais(log: &str) -> Option<Vec<String>> {
     let mut caminhos = Vec::new();
     for raw in log.lines() {
         let line = clean_error(raw);
-        let Some((_, resto)) = line.split_once(" - ") else {
-            continue;
-        };
-        let Some((descricao, caminho)) = resto.rsplit_once(" - ") else {
+        let Some((descricao, caminho)) = linha_de_fila(&line) else {
             continue;
         };
         let local = descricao.contains("Queue copy to Path2")
@@ -680,6 +691,35 @@ mod tests {
                 mudanca("sub/dois.txt", "deletedRemote"),
                 mudanca("velho.txt", "deletedLocal"),
             ]
+        );
+    }
+
+    /// Linhas reais do rclone 1.76.1 com " - " dentro do nome do arquivo.
+    const LOG_NOMES_COM_HIFEN: &str = "2026/12/16 20:51:13 INFO  : - \u{1b}[36mPath1\u{1b}[0m    \u{1b}[35m\u{1b}[32mQueue copy to\u{1b}[0m Path2\u{1b}[0m       - \u{1b}[36m/tmp/expN/q2/Outro - nome.txt\u{1b}[0m
+2026/12/16 20:51:13 INFO  : - \u{1b}[34mPath2\u{1b}[0m    \u{1b}[35m\u{1b}[32mQueue copy to\u{1b}[0m Path1\u{1b}[0m       - \u{1b}[36m/tmp/expN/q1/Local - y.txt\u{1b}[0m
+2026/12/16 20:51:13 INFO  : - \u{1b}[36mPath1\u{1b}[0m    \u{1b}[35m\u{1b}[31mQueue delete\u{1b}[0m\u{1b}[0m              - \u{1b}[36m/tmp/expN/q1/Relatório - final.docx\u{1b}[0m
+2026/12/16 20:51:13 INFO  : - \u{1b}[34mPath2\u{1b}[0m    \u{1b}[31mQueue delete\u{1b}[0m              - \u{1b}[36m/tmp/expN/q2/Ata - 1 - rascunho.txt\u{1b}[0m
+2026/12/16 20:51:13 INFO  : - \u{1b}[34mPath2\u{1b}[0m    \u{1b}[35mDo queued copies to\u{1b}[0m                - \u{1b}[36mPath1\u{1b}[0m
+";
+
+    #[test]
+    fn nome_com_hifen_cercado_de_espacos_fica_inteiro() {
+        assert_eq!(
+            file_changes(LOG_NOMES_COM_HIFEN, "/tmp/expN/q1", "/tmp/expN/q2").files,
+            vec![
+                mudanca("Outro - nome.txt", "received"),
+                mudanca("Local - y.txt", "sent"),
+                mudanca("Relatório - final.docx", "deletedLocal"),
+                mudanca("Ata - 1 - rascunho.txt", "deletedRemote"),
+            ]
+        );
+        // O eco local tem de casar com o caminho que o observador vê.
+        assert_eq!(
+            escritas_locais(LOG_NOMES_COM_HIFEN),
+            Some(vec![
+                "/tmp/expN/q2/Outro - nome.txt".to_string(),
+                "/tmp/expN/q2/Ata - 1 - rascunho.txt".to_string(),
+            ])
         );
     }
 
