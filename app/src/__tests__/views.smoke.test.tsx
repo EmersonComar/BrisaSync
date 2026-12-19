@@ -756,11 +756,12 @@ describe("Dashboard: sem ruído quando está tudo em dia", () => {
     expect(container.querySelector(".account-quota .progress")).toBeNull();
   });
 
-  it("cota ainda sem números e sem erro continua 'lendo…'", () => {
+  it("cota sem números e sem erro mostra 'uso não informado', não 'lendo…'", () => {
     montarDashboard({
       usage: [{ ...usoPessoal, total: null, free: null, used: null, error: null }] as never,
     });
-    expect(screen.getByText("lendo…")).toBeInTheDocument();
+    expect(screen.getByText("uso não informado")).toBeInTheDocument();
+    expect(screen.queryByText("lendo…")).toBeNull();
   });
 
   it("conta em dia mostra só um ponto com a dica 'Conectada'; a exceção ganha texto", () => {

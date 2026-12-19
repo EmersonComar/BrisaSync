@@ -615,7 +615,9 @@ function CotaDaConta({ item, onRefresh }: { item: AccountUsage; onRefresh: () =>
               ? t("{a} usados", { a: formatBytes(item.used!) })
               : item.error
               ? t("não consegui ler agora")
-              : t("lendo…")}
+              : // O backend só devolve o registro depois de ler a cota: sem
+                // números e sem erro, o provedor não informou o uso.
+                t("uso não informado")}
         </span>
         {item.error ? (
           item.stale ? (

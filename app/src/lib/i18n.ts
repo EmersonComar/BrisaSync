@@ -347,7 +347,7 @@ const EN: Record<string, string> = {
   "Armazenamento": "Storage",
   "Lendo a cota…": "Reading the quota…",
   "não consegui ler agora": "could not read it now",
-  "lendo…": "reading…",
+  "uso não informado": "usage not reported",
   "desatualizada": "out of date",
   "tentar de novo": "try again",
   "{n}% usado": "{n}% used",
