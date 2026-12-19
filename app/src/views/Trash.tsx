@@ -104,7 +104,7 @@ export function Trash({
       }
       await loadTrash();
     }
-  }, [loadTrash, notify, t]);
+  }, [loadTrash, notify, onCountChange, t]);
 
   return (
     <div>
