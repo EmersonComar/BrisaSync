@@ -179,7 +179,8 @@ async fn manutencao_diaria(app: &AppHandle, state: &AppState) {
                 }
             };
             for conta in contas {
-                crate::commands::podar_lixeiras_da_conta(&state, &conta.name).await;
+                crate::commands::podar_lixeiras_da_conta(&state, &conta.name, &conta.provider)
+                    .await;
             }
         });
     }

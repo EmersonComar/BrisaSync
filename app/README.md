@@ -370,6 +370,9 @@ Cada pasta é um par `conta:caminho ←→ pasta local`. O app usa `sync/bisync`
   `<pasta de dados>/lixeira/<id da pasta>`; versões descartadas em conflitos em
   `<pasta de dados>/lixeira/conflitos/`.
 - Lixeira na nuvem: `.brisasync-lixeira/<id da pasta>` na própria conta, 30 dias.
+  Depois disso o app apaga de vez no Google Drive (`use_trash=false`) e no
+  OneDrive (`hard_delete=true`); no Dropbox e no Nextcloud vai para a área de
+  excluídos do provedor (ver `fs_para_apagar_de_vez`).
 - Credenciais das contas: configuração padrão do rclone (`~/.config/rclone/rclone.conf`).
   A senha de aplicativo do Nextcloud fica só obscurecida (reversível).
 - Nenhum dado vai para servidores do BrisaSync.

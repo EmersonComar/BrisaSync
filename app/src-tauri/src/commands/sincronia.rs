@@ -2175,14 +2175,11 @@ pub(crate) fn deve_podar_lixeira_da_nuvem(ultima_ms: Option<u64>, agora_ms: u64)
     ultima_ms.is_none_or(|ultima| agora_ms.saturating_sub(ultima) >= 86_400_000)
 }
 
-/// Pedido de `operations/purge` para uma pasta de dia vencida.
-pub(crate) fn parametros_da_poda(account: &str, profile_id: &str, dia: &str) -> Value {
-    parametros_da_poda_de_dia(account, &format!(".brisasync-lixeira/{profile_id}"), dia)
-}
-
-fn parametros_da_poda_de_dia(account: &str, base: &str, dia: &str) -> Value {
+/// Pedido de `operations/purge` para uma pasta de dia vencida de `base`. `fs`
+/// é a conta já com as opções de apagar de vez (ver `fs_para_apagar_de_vez`).
+pub(crate) fn parametros_da_poda_de_dia(fs: &str, base: &str, dia: &str) -> Value {
     json!({
-        "fs": format!("{account}:"),
+        "fs": fs,
         "remote": format!("{base}/{dia}")
     })
 }
@@ -2207,20 +2204,20 @@ pub(crate) async fn podar_lixeira_da_nuvem(state: &AppState, account: &str, prof
         // Marca antes de tentar: uma falha também espera o dia seguinte.
         ultimas.insert(profile_id.to_string(), agora);
     }
+    let provedor = super::provedor_da_conta(state, account).await;
     let base = format!(".brisasync-lixeira/{profile_id}");
-    podar_dias_vencidos(state, account, &base, |dia| {
-        parametros_da_poda(account, profile_id, dia)
-    })
-    .await;
+    podar_dias_vencidos(state, account, provedor.as_deref(), &base).await;
 }
 
 /// Lista as pastas de dia de `base` (na raiz da conta) e apaga as vencidas com
-/// `operations/purge`. Pasta inexistente: nada a podar.
+/// `operations/purge`. Pasta inexistente: nada a podar. No Drive e no OneDrive
+/// apaga de vez (ver `fs_para_apagar_de_vez`): os arquivos já passaram 30 dias
+/// na lixeira do app, e a do provedor gastaria cota por mais um mês.
 async fn podar_dias_vencidos(
     state: &AppState,
     account: &str,
+    provedor: Option<&str>,
     base: &str,
-    parametros: impl Fn(&str) -> Value,
 ) -> Option<PodaDeDias> {
     let agora = now_ms();
     let listagem = state
@@ -2259,16 +2256,36 @@ async fn podar_dias_vencidos(
         pastas: nomes.len(),
         apagadas: 0,
     };
+    let fs_de_vez = super::fs_para_apagar_de_vez(account, provedor.unwrap_or_default());
+    let fs_comum = format!("{account}:");
     for dia in vencidas {
-        if let Err(erro) = state
+        let mut resultado = state
             .rclone
             .call(
                 "operations/purge",
-                parametros(&dia),
+                parametros_da_poda_de_dia(&fs_de_vez, base, &dia),
                 Duration::from_secs(300),
             )
-            .await
-        {
+            .await;
+        // Sem permissão para apagar de vez (ex.: drive compartilhado em que a
+        // conta só pode mover para a lixeira): fica como antes, na lixeira do
+        // provedor, em vez de a pasta vencida nunca sair.
+        if resultado.is_err() && fs_de_vez != fs_comum {
+            if let Err(erro) = &resultado {
+                eprintln!(
+                    "lixeira da nuvem: não deu para apagar de vez {base}/{dia} em {account} ({erro}); indo pela lixeira do provedor"
+                );
+            }
+            resultado = state
+                .rclone
+                .call(
+                    "operations/purge",
+                    parametros_da_poda_de_dia(&fs_comum, base, &dia),
+                    Duration::from_secs(300),
+                )
+                .await;
+        }
+        if let Err(erro) = resultado {
             eprintln!(
                 "lixeira da nuvem: não foi possível apagar {base}/{dia} em {account}: {erro}"
             );
@@ -2318,7 +2335,7 @@ pub(crate) fn lixeira_orfa_esvaziou(poda: PodaDeDias, cadastrada: bool) -> bool 
 /// removidas do app, que assim expiram sozinhas em vez de sumir na hora, e os
 /// backups de envio (`envios/`). Vai pela data da pasta, não do arquivo.
 /// Melhor-esforço: falhas só viram log.
-pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str) {
+pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str, provedor: &str) {
     let listagem = state
         .rclone
         .call(
@@ -2359,22 +2376,24 @@ pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str) {
         .collect();
     for sub in subpastas_da_lixeira_para_podar(&nomes) {
         let base = format!(".brisasync-lixeira/{sub}");
-        let Some(poda) = podar_dias_vencidos(state, conta, &base, |dia| {
-            parametros_da_poda_de_dia(conta, &base, dia)
-        })
-        .await
-        else {
+        let Some(poda) = podar_dias_vencidos(state, conta, Some(provedor), &base).await else {
             continue;
         };
         // `envios` não é pasta cadastrada, mas também não deve sumir.
         let cadastrada = sub == "envios" || cadastradas.contains(&sub);
         if lixeira_orfa_esvaziou(poda, cadastrada) {
             // `rmdirs` só tira diretórios vazios: nada com conteúdo se perde.
+            // Pela mesma via da poda, para a pasta vazia não ir parar na
+            // lixeira do provedor.
             if let Err(erro) = state
                 .rclone
                 .call(
                     "operations/rmdirs",
-                    json!({ "fs": format!("{conta}:"), "remote": base, "leaveRoot": false }),
+                    json!({
+                        "fs": super::fs_para_apagar_de_vez(conta, provedor),
+                        "remote": base,
+                        "leaveRoot": false
+                    }),
                     Duration::from_secs(60),
                 )
                 .await
@@ -3044,7 +3063,7 @@ mod tests {
     fn poda_de_envios_vai_pela_pasta_do_dia() {
         use super::{dia_da_lixeira, pastas_vencidas_da_lixeira};
         assert_eq!(
-            super::parametros_da_poda_de_dia("conta", ".brisasync-lixeira/envios", "2026-10-01"),
+            super::parametros_da_poda_de_dia("conta:", ".brisasync-lixeira/envios", "2026-10-01"),
             serde_json::json!({
                 "fs": "conta:",
                 "remote": ".brisasync-lixeira/envios/2026-10-01"
@@ -3140,8 +3159,8 @@ mod tests {
     use super::{
         bloqueio_por_lado_vazio, canonico_com_ancestral, deve_conferir_lados,
         deve_podar_lixeira_da_nuvem, dia_da_lixeira, filtro_da_lixeira_da_nuvem, lixeira_da_nuvem,
-        lixeira_da_nuvem_do_dia, parametros_da_poda, parametros_do_bisync, pasta_local_disponivel,
-        pasta_local_proibida, pastas_vencidas_da_lixeira,
+        lixeira_da_nuvem_do_dia, parametros_da_poda_de_dia, parametros_do_bisync,
+        pasta_local_disponivel, pasta_local_proibida, pastas_vencidas_da_lixeira,
     };
     use std::path::{Path, PathBuf};
 
@@ -3422,9 +3441,13 @@ mod tests {
     #[test]
     fn parametros_da_poda_apagam_so_a_pasta_do_dia() {
         assert_eq!(
-            parametros_da_poda("conta", "p1", "2026-10-01"),
+            parametros_da_poda_de_dia(
+                &super::super::fs_para_apagar_de_vez("conta", "drive"),
+                ".brisasync-lixeira/p1",
+                "2026-10-01"
+            ),
             serde_json::json!({
-                "fs": "conta:",
+                "fs": "conta,use_trash=false:",
                 "remote": ".brisasync-lixeira/p1/2026-10-01"
             })
         );

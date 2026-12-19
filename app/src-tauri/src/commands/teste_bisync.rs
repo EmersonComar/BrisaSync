@@ -1687,3 +1687,66 @@ async fn rodada_concluida_nao_deixa_estatisticas_no_daemon() {
     state.rclone.stop().await;
     let _ = fs::remove_dir_all(&raiz);
 }
+
+/// A poda da lixeira da nuvem com o `fs` de apagar de vez (`conta,opcao=valor:`,
+/// ver `fs_para_apagar_de_vez`) é aceita pela API RC: o `operations/purge` e o
+/// `operations/rmdirs` passam e apagam as pastas vencidas, e as recentes ficam.
+#[tokio::test]
+async fn poda_da_lixeira_apaga_de_vez_com_opcao_na_conexao() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI: rode scripts/fetch-rclone.sh"
+        );
+        eprintln!("rclone não encontrado: teste da poda da lixeira pulado");
+        return;
+    }
+    let raiz = pasta_temporaria("poda");
+    let state = crate::state::AppState::load(raiz.join("dados"));
+    let recente = super::dia_da_lixeira(super::now_ms());
+    // As contas vêm do ambiente: todas definidas antes de subir o daemon.
+    let mut casos = Vec::new();
+    for provedor in ["drive", "onedrive", "dropbox", "nextcloud"] {
+        let nuvem = raiz.join(format!("nuvem-{provedor}"));
+        escrever(&nuvem, ".brisasync-lixeira/p1/2020-01-01/a.txt", "a");
+        escrever(&nuvem, ".brisasync-lixeira/envios/2020-01-02/b.txt", "b");
+        escrever(
+            &nuvem,
+            &format!(".brisasync-lixeira/envios/{recente}/c.txt"),
+            "c",
+        );
+        escrever(&nuvem, "solta/2020-01-03/d.txt", "d");
+        let conta = conta_de_teste(&format!("poda{provedor}"), &nuvem);
+        casos.push((provedor, nuvem, conta));
+    }
+    state.rclone.ensure().await.expect("daemon do rclone");
+    for (provedor, nuvem, conta) in &casos {
+        // O pedido cru, como a poda o monta.
+        state
+            .rclone
+            .call(
+                "operations/purge",
+                super::parametros_da_poda_de_dia(
+                    &super::fs_para_apagar_de_vez(conta, provedor),
+                    "solta",
+                    "2020-01-03",
+                ),
+                Duration::from_secs(30),
+            )
+            .await
+            .unwrap_or_else(|erro| panic!("operations/purge em {provedor}: {erro}"));
+        assert!(!nuvem.join("solta/2020-01-03").exists(), "{provedor}");
+
+        super::podar_lixeiras_da_conta(&state, conta, provedor).await;
+        let lixeira = nuvem.join(".brisasync-lixeira");
+        // Pasta removida do app e sem nenhum dia: sai inteira (`rmdirs`).
+        assert!(!lixeira.join("p1").exists(), "{provedor}");
+        assert!(!lixeira.join("envios/2020-01-02").exists(), "{provedor}");
+        assert!(
+            lixeira.join(format!("envios/{recente}/c.txt")).is_file(),
+            "{provedor}"
+        );
+    }
+    state.rclone.stop().await;
+    let _ = fs::remove_dir_all(&raiz);
+}

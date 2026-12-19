@@ -662,6 +662,21 @@ pub(crate) fn backup_do_envio(account: &str, remote_path: &str, agora: u64) -> S
     format!("{account}:{}", caminho_do_backup(remote_path, agora))
 }
 
+/// `fs` do rclone para apagar de vez na conta, sem passar pela lixeira do
+/// provedor: no Google Drive (`use_trash=false`) e no OneDrive
+/// (`hard_delete=true`) a lixeira conta na cota por mais 30 dias ou mais. Os
+/// demais ficam com `conta:`: o Dropbox não tem como pular a área de excluídos
+/// (que não conta na cota) e no Nextcloud quem decide é o servidor. Uma opção
+/// que o backend não conhece seria ignorada ou recusada, por isso só vai para
+/// quem a tem.
+pub(crate) fn fs_para_apagar_de_vez(conta: &str, provider: &str) -> String {
+    match provider {
+        "drive" => format!("{conta},use_trash=false:"),
+        "onedrive" => format!("{conta},hard_delete=true:"),
+        _ => format!("{conta}:"),
+    }
+}
+
 /// Pastas sincronizadas que um envio para `conta:remoto` atinge: as da mesma
 /// conta cujo `remote_path` contém o destino (por componente: `Docs` cobre
 /// `Docs/a.pdf`, não `Docs2`; a raiz `""` cobre tudo) e também as que ficam
@@ -2522,6 +2537,16 @@ mod tests {
             "resyncNeeded": false
         }))
         .expect("perfil de teste")
+    }
+
+    #[test]
+    fn fs_para_apagar_de_vez_pula_a_lixeira_so_onde_da() {
+        use super::fs_para_apagar_de_vez as fs;
+        assert_eq!(fs("Meu Drive", "drive"), "Meu Drive,use_trash=false:");
+        assert_eq!(fs("od", "onedrive"), "od,hard_delete=true:");
+        assert_eq!(fs("db", "dropbox"), "db:");
+        assert_eq!(fs("nc", "nextcloud"), "nc:");
+        assert_eq!(fs("x", ""), "x:");
     }
 
     #[test]

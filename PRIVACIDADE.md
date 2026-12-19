@@ -147,7 +147,10 @@ computador e na sua conta:
   esvaziar antes pela aba Lixeira.
 - **Cópias na nuvem** (`.brisasync-lixeira`, na sua própria conta): cada arquivo
   fica numa subpasta com a data em que entrou nela, por 30 dias, e o app apaga
-  sozinho depois disso. Para liberar espaço antes, apague a pasta no provedor.
+  sozinho depois disso: no Google Drive e no OneDrive, de vez (sem passar pela
+  lixeira do provedor, que ocuparia a cota por mais um mês); no Dropbox e no
+  Nextcloud, eles vão para a área de arquivos excluídos do provedor, que segue
+  as regras dele. Para liberar espaço antes, apague a pasta no provedor.
 
 ### Como apagar tudo
 
@@ -188,7 +191,9 @@ telemetry, analytics, remote crash reporting, or advertising.
 account name, e-mail and storage quota (to show them in the app). Credentials
 and settings stay on your computer. Replaced or deleted files are kept for 30
 days: on your computer in the app's trash, and in your own cloud account in the
-`.brisasync-lixeira` folder.
+`.brisasync-lixeira` folder. After that the app deletes the cloud copies for
+good on Google Drive and OneDrive; on Dropbox and Nextcloud they go to the
+provider's deleted files area.
 
 **Where files are stored.** Linux: settings, history and trash in
 `~/.config/app.brisasync.BrisaSync`, credentials in
