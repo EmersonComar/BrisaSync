@@ -39,7 +39,7 @@ fn locais_se_sobrepoem(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// Dois caminhos na nuvem (da mesma conta) colidem quando um é prefixo do
 /// outro. A raiz (`""`) contém tudo. Com `sem_diferenciar`, `Docs` e `docs`
 /// são a mesma pasta (ver `nuvem_sem_diferenciar_maiusculas`).
-fn remotos_se_sobrepoem(a: &str, b: &str, sem_diferenciar: bool) -> bool {
+pub(crate) fn remotos_se_sobrepoem(a: &str, b: &str, sem_diferenciar: bool) -> bool {
     let partes = |s: &str| -> Vec<String> {
         s.trim_matches('/')
             .split('/')
@@ -62,7 +62,7 @@ fn remotos_se_sobrepoem(a: &str, b: &str, sem_diferenciar: bool) -> bool {
 /// OneDrive e Dropbox não diferenciam maiúsculas nos nomes; Drive e Nextcloud
 /// diferenciam. Provedor ainda não lido (`None`): na dúvida, não diferencia —
 /// recusar à toa é melhor que deixar duas pastas do app na mesma pasta.
-fn nuvem_sem_diferenciar_maiusculas(provedor: Option<&str>) -> bool {
+pub(crate) fn nuvem_sem_diferenciar_maiusculas(provedor: Option<&str>) -> bool {
     !matches!(provedor, Some("drive" | "nextcloud"))
 }
 
@@ -327,15 +327,7 @@ pub async fn update_profile(
     // `nuvem_sem_diferenciar_maiusculas`). Sem a leitura em memória, relê as
     // contas; se nem assim, fica `None` e a comparação não diferencia.
     let provedor = if revalidar {
-        let lido = state.provedores.lock().await.get(&profile.account).cloned();
-        match lido {
-            Some(provedor) => Some(provedor),
-            None => list_accounts_inner(&state)
-                .await
-                .ok()
-                .and_then(|contas| contas.into_iter().find(|c| c.name == profile.account))
-                .map(|conta| conta.provider),
-        }
+        super::provedor_da_conta(&state, &profile.account).await
     } else {
         None
     };

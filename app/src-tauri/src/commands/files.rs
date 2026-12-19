@@ -666,21 +666,20 @@ pub(crate) fn backup_do_envio(account: &str, remote_path: &str, agora: u64) -> S
 /// conta cujo `remote_path` contém o destino (por componente: `Docs` cobre
 /// `Docs/a.pdf`, não `Docs2`; a raiz `""` cobre tudo) e também as que ficam
 /// dentro dele (enviar a pasta `Fotos` inteira escreve em `Fotos/2020`).
-pub(crate) fn perfis_que_cobrem(profiles: &[Profile], conta: &str, remoto: &str) -> Vec<String> {
-    let dentro = |caminho: &str, raiz: &str| {
-        raiz.is_empty()
-            || caminho == raiz
-            || caminho
-                .strip_prefix(raiz)
-                .is_some_and(|resto| resto.starts_with('/'))
-    };
-    let alvo = remoto.trim_matches('/');
+/// No OneDrive e no Dropbox (e com provedor desconhecido) `docs` e `Docs` são
+/// a mesma pasta; ver `nuvem_sem_diferenciar_maiusculas`.
+pub(crate) fn perfis_que_cobrem(
+    profiles: &[Profile],
+    conta: &str,
+    provedor: Option<&str>,
+    remoto: &str,
+) -> Vec<String> {
+    let sem_diferenciar = super::perfis::nuvem_sem_diferenciar_maiusculas(provedor);
     profiles
         .iter()
         .filter(|profile| profile.account == conta)
         .filter(|profile| {
-            let raiz = profile.remote_path.trim_matches('/');
-            dentro(alvo, raiz) || dentro(raiz, alvo)
+            super::perfis::remotos_se_sobrepoem(&profile.remote_path, remoto, sem_diferenciar)
         })
         .map(|profile| profile.id.clone())
         .collect()
@@ -774,7 +773,14 @@ pub async fn upload_file(
 
     // Um bisync da mesma pasta rodando junto brigaria com o envio pelos mesmos
     // arquivos (e poderia apagar o que acabou de chegar, ou levar a metade).
-    let cobertos = perfis_que_cobrem(&state.profiles.lock().await, &account, &remote_path);
+    // O provedor é lido antes de pegar a trava das pastas (pode ser um subprocesso).
+    let provedor = super::provedor_da_conta(&state, &account).await;
+    let cobertos = perfis_que_cobrem(
+        &state.profiles.lock().await,
+        &account,
+        provedor.as_deref(),
+        &remote_path,
+    );
     reservar_pastas(&state, &cobertos).await?;
     // Sem `Drop` assíncrono: o bloco devolve o resultado e a liberação vem
     // depois, em qualquer caso.
@@ -2532,25 +2538,68 @@ mod tests {
         };
         // Raiz cobre tudo da mesma conta, e só dela.
         assert_eq!(
-            ids(super::perfis_que_cobrem(&perfis, "A", "qualquer/coisa.txt")),
+            ids(super::perfis_que_cobrem(
+                &perfis,
+                "A",
+                Some("drive"),
+                "qualquer/coisa.txt"
+            )),
             vec!["raiz"]
         );
         // Prefixo por componente: "Docs" cobre "Docs/a.pdf", não "Docs2".
         assert_eq!(
-            ids(super::perfis_que_cobrem(&perfis, "B", "Docs/a.pdf")),
+            ids(super::perfis_que_cobrem(
+                &perfis,
+                "B",
+                Some("drive"),
+                "Docs/a.pdf"
+            )),
             vec!["docs"]
         );
         assert_eq!(
-            ids(super::perfis_que_cobrem(&perfis, "B", "Docs")),
+            ids(super::perfis_que_cobrem(
+                &perfis,
+                "B",
+                Some("drive"),
+                "Docs"
+            )),
             vec!["docs"]
         );
-        assert!(super::perfis_que_cobrem(&perfis, "B", "Docs2/a.pdf").is_empty());
+        assert!(super::perfis_que_cobrem(&perfis, "B", Some("drive"), "Docs2/a.pdf").is_empty());
         // Enviar a pasta "Fotos" inteira escreve dentro de "Fotos/2020".
         assert_eq!(
-            ids(super::perfis_que_cobrem(&perfis, "B", "Fotos")),
+            ids(super::perfis_que_cobrem(
+                &perfis,
+                "B",
+                Some("drive"),
+                "Fotos"
+            )),
             vec!["sub"]
         );
-        assert!(super::perfis_que_cobrem(&perfis, "C", "Docs/a.pdf").is_empty());
+        assert!(super::perfis_que_cobrem(&perfis, "C", Some("drive"), "Docs/a.pdf").is_empty());
+        // No Drive e no Nextcloud "docs" é outra pasta.
+        for provedor in ["drive", "nextcloud"] {
+            assert!(
+                super::perfis_que_cobrem(&perfis, "B", Some(provedor), "docs/a.pdf").is_empty()
+            );
+        }
+        // No OneDrive, no Dropbox e com provedor desconhecido, é a mesma.
+        for provedor in [Some("onedrive"), Some("dropbox"), None] {
+            assert_eq!(
+                ids(super::perfis_que_cobrem(
+                    &perfis,
+                    "B",
+                    provedor,
+                    "docs/a.pdf"
+                )),
+                vec!["docs"]
+            );
+            assert_eq!(
+                ids(super::perfis_que_cobrem(&perfis, "B", provedor, "FOTOS")),
+                vec!["sub"]
+            );
+            assert!(super::perfis_que_cobrem(&perfis, "B", provedor, "docs2/a.pdf").is_empty());
+        }
     }
 
     #[test]

@@ -175,6 +175,21 @@ pub async fn list_accounts_inner(state: &AppState) -> AppResult<Vec<Account>> {
     Ok(contas)
 }
 
+/// Provedor da conta (`drive`, `onedrive`…): a última leitura em memória e,
+/// sem ela, uma leitura nova do `rclone config dump`. `None` se nem assim.
+/// Não segura nenhuma trava durante o subprocesso.
+pub(crate) async fn provedor_da_conta(state: &AppState, conta: &str) -> Option<String> {
+    let memoria = state.provedores.lock().await.get(conta).cloned();
+    match memoria {
+        Some(provedor) => Some(provedor),
+        None => list_accounts_inner(state)
+            .await
+            .ok()
+            .and_then(|contas| contas.into_iter().find(|c| c.name == conta))
+            .map(|c| c.provider),
+    }
+}
+
 /// O rclone.conf é da pessoa e pode ter remotes que o app não sabe operar
 /// (s3, crypt…). Só entram os provedores do app: Drive, OneDrive, Dropbox e
 /// WebDAV do tipo Nextcloud. Assim as telas e `require_account` nunca os veem.
