@@ -485,7 +485,7 @@ pub(crate) async fn ler_tarefa(state: &AppState, job_id: u64, geracao: u64) -> O
             // o processo morreu.
             if state.rclone.is_running().await {
                 state.reset_job_miss(job_id, geracao).await;
-                avisar_daemon_lento(state, job_id).await;
+                avisar_daemon_lento(state, job_id, geracao).await;
                 return None;
             }
             Some(Resultado {
@@ -511,14 +511,23 @@ const MAX_LEITURAS_FALHAS: u32 = 5;
 static AVISOS_DE_DAEMON_LENTO: std::sync::Mutex<Option<HashSet<(u64, u64)>>> =
     std::sync::Mutex::new(None);
 
-/// Registra uma vez por tarefa que o daemon está vivo mas não responde.
-async fn avisar_daemon_lento(state: &AppState, job_id: u64) {
-    let chave = (state.rclone.geracao(), job_id);
-    let novo = AVISOS_DE_DAEMON_LENTO
+/// `true` só na primeira vez que a tarefa `(geracao, id)` é vista.
+fn primeiro_aviso_de_daemon_lento(geracao: u64, job_id: u64) -> bool {
+    AVISOS_DE_DAEMON_LENTO
         .lock()
-        .map(|mut avisados| avisados.get_or_insert_with(HashSet::new).insert(chave))
-        .unwrap_or(false);
-    if !novo {
+        .map(|mut avisados| {
+            avisados
+                .get_or_insert_with(HashSet::new)
+                .insert((geracao, job_id))
+        })
+        .unwrap_or(false)
+}
+
+/// Registra uma vez por tarefa que o daemon está vivo mas não responde.
+/// `geracao` é a do daemon em que a tarefa foi lida (a de `ler_tarefa`), não a
+/// atual: se o daemon foi reiniciado no meio, a chave seria de outra tarefa.
+async fn avisar_daemon_lento(state: &AppState, job_id: u64, geracao: u64) {
+    if !primeiro_aviso_de_daemon_lento(geracao, job_id) {
         return;
     }
     let perfil = state
@@ -964,6 +973,17 @@ mod tests {
     fn ciclo_sem_conclusao_so_manda_snapshot() {
         assert_eq!(eventos_do_ciclo(0), ["sync://snapshot"]);
         assert_eq!(eventos_do_ciclo(2), ["sync://changed", "sync://snapshot"]);
+    }
+
+    #[test]
+    fn aviso_de_daemon_lento_e_por_geracao_da_tarefa() {
+        use super::primeiro_aviso_de_daemon_lento as primeiro;
+        // Números altos: o registro é global e outros testes podem usá-lo.
+        assert!(primeiro(9_000_001, 7));
+        assert!(!primeiro(9_000_001, 7));
+        // Mesmo id em outro daemon (reiniciado) é outra tarefa.
+        assert!(primeiro(9_000_002, 7));
+        assert!(!primeiro(9_000_002, 7));
     }
 
     use super::{
