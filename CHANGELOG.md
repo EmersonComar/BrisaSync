@@ -1,6 +1,6 @@
 # Histórico de versões
 
-Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui.
+Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui. No metainfo a pré-release leva `~` no lugar do `-` (`1.2.0~rc.8` para a tag `v1.2.0-rc.8`), para a AppStream ordená-la antes da `1.2.0`.
 
 ## 1.2.0-rc.8 — 2026-12-18
 

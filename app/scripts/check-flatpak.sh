@@ -63,9 +63,15 @@ for imagem in "${imagens[@]}"; do
   fi
 done
 
-# 4) A versão da <release> mais nova é a do package.json.
+# 4) A versão da <release> mais nova é a do package.json. No metainfo a
+#    pré-release usa "~" (1.2.0~rc.8), que a AppStream ordena antes da 1.2.0;
+#    no app e na tag é "-" (1.2.0-rc.8). Compara com o "~" trocado por "-".
 versao_app=$(python3 -c 'import json;print(json.load(open("package.json"))["version"])')
 versao_appstream=$(grep -o 'release version="[^"]*"' "$metainfo" | head -1 | cut -d'"' -f2)
+versao_appstream="${versao_appstream/\~/-}"
+if grep -Eq 'release version="[0-9.]+-' "$metainfo"; then
+  erro "metainfo tem pré-release com \"-\" na versão: use \"~\" (1.2.0~rc.1), senão a AppStream a ordena depois da final"
+fi
 if [[ "$versao_app" == "$versao_appstream" ]]; then
   ok "versão $versao_app no metainfo e no package.json"
 else

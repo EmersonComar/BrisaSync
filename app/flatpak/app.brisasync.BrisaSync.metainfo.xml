@@ -69,7 +69,7 @@
   </screenshots>
 
   <releases>
-    <release version="1.2.0-rc.8" date="2026-12-18" type="development">
+    <release version="1.2.0~rc.8" date="2026-12-18" type="development">
       <description>
         <p>Oitava versão candidata (Release Candidate): correções de uma revisão completa antes da versão estável, com o pacote .deb instalável de novo no Debian e no Ubuntu.</p>
         <ul>
@@ -90,7 +90,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.7" date="2026-12-15" type="development">
+    <release version="1.2.0~rc.7" date="2026-12-15" type="development">
       <description>
         <p>Sétima versão candidata (Release Candidate): motor de sincronização atualizado para o rclone 1.76.1.</p>
         <ul>
@@ -100,7 +100,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.6" date="2026-12-15" type="development">
+    <release version="1.2.0~rc.6" date="2026-12-15" type="development">
       <description>
         <p>Sexta versão candidata (Release Candidate): assistentes para conectar o Google Drive e o Dropbox com um projeto próprio e melhorias na tela Atividade, com a primeira contribuição externa.</p>
         <ul>
@@ -118,7 +118,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.5" date="2026-12-08" type="development">
+    <release version="1.2.0~rc.5" date="2026-12-08" type="development">
       <description>
         <p>Quinta versão candidata (Release Candidate): correções de uma nova auditoria de lançamento e da revisão de interface.</p>
         <ul>
@@ -137,7 +137,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.4" date="2026-12-07" type="development">
+    <release version="1.2.0~rc.4" date="2026-12-07" type="development">
       <description>
         <p>Quarta versão candidata (Release Candidate): ajustes pedidos depois da rc.3.</p>
         <ul>
@@ -149,7 +149,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.3" date="2026-12-06" type="development">
+    <release version="1.2.0~rc.3" date="2026-12-06" type="development">
       <description>
         <p>Terceira versão candidata (Release Candidate): correções de mais duas auditorias independentes, com foco em não perder nem sobrescrever arquivos.</p>
         <ul>
@@ -166,7 +166,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.2" date="2026-12-06" type="development">
+    <release version="1.2.0~rc.2" date="2026-12-06" type="development">
       <description>
         <p>Segunda versão candidata (Release Candidate): correções de estabilidade e segurança de dados apontadas em auditorias independentes.</p>
         <ul>
@@ -180,7 +180,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-rc.1" date="2026-12-04" type="development">
+    <release version="1.2.0~rc.1" date="2026-12-04" type="development">
       <description>
         <p>Primeira versão candidata (Release Candidate): correções de uma auditoria completa do app.</p>
         <ul>
@@ -195,7 +195,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.6" date="2026-12-02" type="development">
+    <release version="1.2.0~beta.6" date="2026-12-02" type="development">
       <description>
         <p>Sexta versão de teste (beta): aviso de versão nova e fim de um aviso que se repetia.</p>
         <ul>
@@ -204,7 +204,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.5" date="2026-12-02" type="development">
+    <release version="1.2.0~beta.5" date="2026-12-02" type="development">
       <description>
         <p>Quinta versão de teste (beta): o pacote Flatpak volta a abrir.</p>
         <ul>
@@ -212,7 +212,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.4" date="2026-12-01" type="development">
+    <release version="1.2.0~beta.4" date="2026-12-01" type="development">
       <description>
         <p>Quarta versão de teste (beta): conta OneDrive que não desconecta e um pente-fino contra perda de arquivos.</p>
         <ul>
@@ -226,7 +226,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.3" date="2026-11-29" type="development">
+    <release version="1.2.0~beta.3" date="2026-11-29" type="development">
       <description>
         <p>Terceira versão de teste (beta): app próprio do Dropbox e mais proteções contra perder arquivos.</p>
         <ul>
@@ -238,7 +238,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.2" date="2026-11-29" type="development">
+    <release version="1.2.0~beta.2" date="2026-11-29" type="development">
       <description>
         <p>Segunda versão de teste (beta), focada em não desfazer o que o usuário fez.</p>
         <ul>
@@ -250,7 +250,7 @@
         </ul>
       </description>
     </release>
-    <release version="1.2.0-beta.1" date="2026-11-28" type="development">
+    <release version="1.2.0~beta.1" date="2026-11-28" type="development">
       <description>
         <p>Versão de teste (beta) com correções de sincronização e segurança.</p>
         <ul>
