@@ -2385,22 +2385,31 @@ pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str, prove
             // `rmdirs` só tira diretórios vazios: nada com conteúdo se perde.
             // Pela mesma via da poda, para a pasta vazia não ir parar na
             // lixeira do provedor.
-            if let Err(erro) = state
-                .rclone
-                .call(
-                    "operations/rmdirs",
-                    json!({
-                        "fs": super::fs_para_apagar_de_vez(conta, provedor),
-                        "remote": base,
-                        "leaveRoot": false
-                    }),
-                    Duration::from_secs(60),
-                )
-                .await
-            {
-                eprintln!(
-                    "lixeira da nuvem: não foi possível tirar {base} vazia em {conta}: {erro}"
-                );
+            // Sem permissão de apagar de vez (drive compartilhado), repete com
+            // `conta:`, como na poda: a pasta vazia vai para a lixeira do
+            // provedor em vez de ficar para sempre.
+            let de_vez = super::fs_para_apagar_de_vez(conta, provedor);
+            let comum = format!("{conta}:");
+            let mut tentativas = vec![de_vez.clone()];
+            if de_vez != comum {
+                tentativas.push(comum);
+            }
+            for (i, fs) in tentativas.iter().enumerate() {
+                match state
+                    .rclone
+                    .call(
+                        "operations/rmdirs",
+                        json!({ "fs": fs, "remote": base, "leaveRoot": false }),
+                        Duration::from_secs(60),
+                    )
+                    .await
+                {
+                    Ok(_) => break,
+                    Err(erro) => eprintln!(
+                        "lixeira da nuvem: não foi possível tirar {base} vazia em {conta} ({}): {erro}",
+                        if i == 0 { "de vez" } else { "pela lixeira do provedor" }
+                    ),
+                }
             }
         }
     }

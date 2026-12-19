@@ -24,8 +24,13 @@ jobs:
       # ofereceria a rc a todo mundo na estável. Antes da estável (rc.1..rc.N
       # da 1.2.0) a rc segue virando a latest, para as rc se atualizarem.
       # Regra em .github/scripts/canal_release.py.
+      # Só tag com sufixo consulta a API (a estável segue o rascunho de sempre).
+      # `shell: bash` liga o pipefail: uma falha do `gh api` barra a rc em vez
+      # de ela virar a latest por engano.
       - name: Decidir se a release sai como pré-release
         id: canal
+        if: contains(github.ref_name, '-')
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

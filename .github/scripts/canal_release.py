@@ -28,9 +28,14 @@ def ler_releases(texto):
         while i < len(texto) and texto[i].isspace():
             i += 1
         if i >= len(texto):
+            # Falha fechada: sem lista de releases, não dá para decidir.
+            if not releases:
+                sys.exit("canal_release: a API não devolveu nenhuma release")
             return releases
         valor, i = dec.raw_decode(texto, i)
-        releases.extend(valor if isinstance(valor, list) else [valor])
+        if not isinstance(valor, list):
+            sys.exit(f"canal_release: resposta inesperada da API: {str(valor)[:200]}")
+        releases.extend(valor)
 
 
 def decidir(tag, releases):
