@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../lib/bridge";
 import type { Account } from "../lib/types";
@@ -116,9 +116,9 @@ describe("Files: tamanho da pasta adiado", () => {
       notify: () => {},
     };
     const { rerender } = render(<Files {...props} path="A" />);
-    await new Promise((r) => setTimeout(r, 100));
+    await act(() => new Promise((r) => setTimeout(r, 100)));
     rerender(<Files {...props} path="B" />);
-    await new Promise((r) => setTimeout(r, 1200));
+    await act(() => new Promise((r) => setTimeout(r, 1200)));
     expect(tamanho).toHaveBeenCalledTimes(1);
     expect(tamanho).toHaveBeenCalledWith("a", "B");
   });

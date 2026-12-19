@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Settings as SettingsModel, UpdateInfo } from "../lib/types";
 import { api } from "../lib/bridge";
 import { Settings } from "../views/Settings";
@@ -183,11 +183,17 @@ describe("Ajustes em abas", () => {
   });
 });
 
-function renderizarContas(
+/// A aba Contas lê `oauthInfo` ao montar. A resposta chega sem atraso e o
+/// `act` vazio deixa o estado assentar antes do teste seguir, sem avisos de
+/// atualização fora de `act(...)`.
+async function renderizarContas(
   ajustes: SettingsModel,
   onUpdate: (patch: Partial<SettingsModel>) => Promise<boolean>,
   notify = vi.fn(),
 ) {
+  if (!vi.isMockFunction(api.oauthInfo)) {
+    vi.spyOn(api, "oauthInfo").mockResolvedValue({ fonte: "rclone" } as never);
+  }
   render(
     <Settings
       settings={ajustes}
@@ -206,6 +212,7 @@ function renderizarContas(
       notify={notify}
     />,
   );
+  await act(async () => {});
   return notify;
 }
 
@@ -214,6 +221,10 @@ const COM_GOOGLE: SettingsModel = {
   driveClientId: "123-abc.apps.googleusercontent.com",
   driveSecretSalvo: true,
 };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("Ajustes: toast só depois do salvamento confirmado", () => {
   it("proxy: onUpdate falso não mostra toast verde", async () => {
@@ -247,7 +258,7 @@ describe("Ajustes: toast só depois do salvamento confirmado", () => {
 
   it("credenciais do Google: onUpdate falso não mostra toast verde", async () => {
     const onUpdate = vi.fn().mockResolvedValue(false);
-    const notify = renderizarContas(COM_GOOGLE, onUpdate);
+    const notify = await renderizarContas(COM_GOOGLE, onUpdate);
     fireEvent.click(screen.getByRole("button", { name: "Salvar credenciais" }));
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
     expect(notify).not.toHaveBeenCalledWith(expect.anything(), "ok");
@@ -255,7 +266,7 @@ describe("Ajustes: toast só depois do salvamento confirmado", () => {
 
   it("Dropbox: onUpdate falso não mostra toast verde", async () => {
     const onUpdate = vi.fn().mockResolvedValue(false);
-    const notify = renderizarContas(AJUSTES, onUpdate);
+    const notify = await renderizarContas(AJUSTES, onUpdate);
     fireEvent.change(screen.getByLabelText("App key"), { target: { value: "chave" } });
     fireEvent.change(screen.getByLabelText("App secret"), { target: { value: "segredo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar app do Dropbox" }));
@@ -271,7 +282,7 @@ describe("Ajustes: toast só depois do salvamento confirmado", () => {
       dropboxFonte: "rclone",
       dropboxClientId: null,
     } as never);
-    const notify = renderizarContas(COM_GOOGLE, onUpdate);
+    const notify = await renderizarContas(COM_GOOGLE, onUpdate);
     fireEvent.click(screen.getByRole("button", { name: "Apagar credenciais" }));
     expect(onUpdate).toHaveBeenCalledWith({
       driveClientId: "",
@@ -289,7 +300,7 @@ describe("Ajustes: toast só depois do salvamento confirmado", () => {
 describe("Ajustes: segredo OAuth salvo", () => {
   it("campo vazio + flag mostra o marcador 'salvo' e salvar só o id mantém o segredo", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    renderizarContas(COM_GOOGLE, onUpdate);
+    const notify = await renderizarContas(COM_GOOGLE, onUpdate);
     const campo = screen.getByLabelText("client_secret");
     expect(campo).toHaveValue("");
     expect(campo).toHaveAttribute("placeholder", "•••••••• (salvo)");
@@ -299,11 +310,12 @@ describe("Ajustes: segredo OAuth salvo", () => {
       driveClientSecret: "",
       driveSecretSalvo: true,
     });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), "ok"));
   });
 
-  it("Dropbox salvo mostra o marcador e mantém o segredo ao salvar só a chave", () => {
+  it("Dropbox salvo mostra o marcador e mantém o segredo ao salvar só a chave", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    renderizarContas(
+    const notify = await renderizarContas(
       { ...AJUSTES, dropboxClientId: "chave", dropboxSecretSalvo: true },
       onUpdate,
     );
@@ -315,22 +327,23 @@ describe("Ajustes: segredo OAuth salvo", () => {
       dropboxClientSecret: "",
       dropboxSecretSalvo: true,
     });
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), "ok"));
   });
 });
 
 describe("Ajustes: apagar só pelo botão próprio", () => {
-  it("Google: id em branco com segredo salvo + Salvar dá erro e não altera nada", () => {
+  it("Google: id em branco com segredo salvo + Salvar dá erro e não altera nada", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    const notify = renderizarContas(COM_GOOGLE, onUpdate);
+    const notify = await renderizarContas(COM_GOOGLE, onUpdate);
     fireEvent.change(screen.getByLabelText("client_id"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar credenciais" }));
     expect(onUpdate).not.toHaveBeenCalled();
     expect(notify).toHaveBeenCalledWith(expect.stringContaining("Apagar credenciais"), "error");
   });
 
-  it("Dropbox: chave em branco com segredo salvo + Salvar dá erro e não altera nada", () => {
+  it("Dropbox: chave em branco com segredo salvo + Salvar dá erro e não altera nada", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    const notify = renderizarContas(
+    const notify = await renderizarContas(
       { ...AJUSTES, dropboxClientId: "chave", dropboxSecretSalvo: true },
       onUpdate,
     );
@@ -342,14 +355,14 @@ describe("Ajustes: apagar só pelo botão próprio", () => {
 
   it("Dropbox: 'Apagar credenciais' não aparece sem nada salvo", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    renderizarContas(AJUSTES, onUpdate);
+    await renderizarContas(AJUSTES, onUpdate);
     expect(screen.queryAllByRole("button", { name: "Apagar credenciais" })).toHaveLength(0);
   });
 
   it("Dropbox salvo: apagar manda vazio + flag falsa e limpa a chave só após true", async () => {
     let resolver: (ok: boolean) => void = () => {};
     const onUpdate = vi.fn().mockImplementation(() => new Promise((r) => (resolver = r)));
-    renderizarContas({ ...AJUSTES, dropboxClientId: "chave", dropboxSecretSalvo: true }, onUpdate);
+    await renderizarContas({ ...AJUSTES, dropboxClientId: "chave", dropboxSecretSalvo: true }, onUpdate);
     fireEvent.click(screen.getByRole("button", { name: "Apagar credenciais" }));
     expect(onUpdate).toHaveBeenCalledWith({
       dropboxClientId: "",
@@ -363,7 +376,7 @@ describe("Ajustes: apagar só pelo botão próprio", () => {
 
   it("Google: apagar com falha mantém o id nos campos", async () => {
     const onUpdate = vi.fn().mockResolvedValue(false);
-    renderizarContas(COM_GOOGLE, onUpdate);
+    await renderizarContas(COM_GOOGLE, onUpdate);
     fireEvent.click(screen.getByRole("button", { name: "Apagar credenciais" }));
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
     expect(screen.getByLabelText("client_id")).toHaveValue("123-abc.apps.googleusercontent.com");
@@ -372,14 +385,14 @@ describe("Ajustes: apagar só pelo botão próprio", () => {
   it("Google: apagar com sucesso limpa o id", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
     vi.spyOn(api, "oauthInfo").mockResolvedValue({ fonte: "rclone" } as never);
-    renderizarContas(COM_GOOGLE, onUpdate);
+    await renderizarContas(COM_GOOGLE, onUpdate);
     fireEvent.click(screen.getByRole("button", { name: "Apagar credenciais" }));
     await waitFor(() => expect(screen.getByLabelText("client_id")).toHaveValue(""));
   });
 
   it("depois de salvar, o segredo digitado some do campo (aparece '(salvo)')", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    renderizarContas(COM_GOOGLE, onUpdate);
+    await renderizarContas(COM_GOOGLE, onUpdate);
     const campo = screen.getByLabelText("client_secret");
     fireEvent.change(campo, { target: { value: "GOCSPX-novo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar credenciais" }));
@@ -389,7 +402,7 @@ describe("Ajustes: apagar só pelo botão próprio", () => {
 
   it("depois de salvar, o app secret do Dropbox também some do campo", async () => {
     const onUpdate = vi.fn().mockResolvedValue(true);
-    renderizarContas(AJUSTES, onUpdate);
+    await renderizarContas(AJUSTES, onUpdate);
     fireEvent.change(screen.getByLabelText("App key"), { target: { value: "chave" } });
     fireEvent.change(screen.getByLabelText("App secret"), { target: { value: "segredo" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar app do Dropbox" }));

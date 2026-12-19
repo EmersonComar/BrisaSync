@@ -321,6 +321,8 @@ describe("App: atalhos e sincronizar tudo", () => {
     await abrir();
     fireEvent.keyDown(window, { key: "6", code: "Digit6", altKey: true });
     expect(document.querySelector(".topbar-titles h1")).toHaveTextContent("Lixeira");
+    // A Lixeira lê os itens ao abrir: deixa a leitura assentar antes de sair dela.
+    await act(async () => {});
     fireEvent.keyDown(window, { key: "7", code: "Digit7", altKey: true });
     expect(document.querySelector(".topbar-titles h1")).toHaveTextContent("Ajustes");
   });
@@ -331,6 +333,8 @@ describe("App: atalhos e sincronizar tudo", () => {
     for (const [i, titulo] of titulos.entries()) {
       fireEvent.click(screen.getByTitle(`${titulo} (Alt+${i + 1})`));
       expect(document.querySelector(".topbar-titles h1")).toHaveTextContent(titulo);
+      // Algumas telas leem dados ao abrir: deixa a leitura assentar.
+      await act(async () => {});
     }
     fireEvent.keyDown(window, { key: "1", code: "Digit1", altKey: true });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
@@ -338,6 +342,7 @@ describe("App: atalhos e sincronizar tudo", () => {
     expect(paleta).toHaveTextContent("Lixeira");
     fireEvent.click(within(paleta).getByText("Lixeira"));
     expect(document.querySelector(".topbar-titles h1")).toHaveTextContent("Lixeira");
+    await act(async () => {});
   });
 
   it("barra lateral mostra a contagem da lixeira e some com zero", async () => {

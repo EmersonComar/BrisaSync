@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { ask, open, drag } = vi.hoisted(() => ({
@@ -190,14 +190,15 @@ describe("Files: toasts de envio honestos", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Enviar$/ }));
     await waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(drag.handler).not.toBeNull());
-    drag.handler!({ payload: { type: "drop", paths: ["/h/outro.txt"] } });
-    await new Promise((r) => setTimeout(r, 20));
+    act(() => drag.handler!({ payload: { type: "drop", paths: ["/h/outro.txt"] } }));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(enviar).toHaveBeenCalledTimes(1);
     fireEvent.click(await screen.findByRole("button", { name: "Baixar arquivo" }));
-    await new Promise((r) => setTimeout(r, 20));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
     expect(open).toHaveBeenCalledTimes(1);
     expect(baixar).not.toHaveBeenCalled();
     liberar("Docs/a.txt");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Enviar$/ })).toBeEnabled());
   });
 });
 
@@ -317,7 +318,7 @@ describe("Files: fim de envio e listagem aberta", () => {
     responder("a:B", [arquivo("b.txt")]);
     await screen.findByText("b.txt");
     await waitFor(() => expect(drag.handler).not.toBeNull());
-    drag.handler!({ payload: { type: "drop", paths: ["/h/2.txt"] } });
+    act(() => drag.handler!({ payload: { type: "drop", paths: ["/h/2.txt"] } }));
     // O primeiro termina: B continua na tela e A não é relistada.
     liberar[0]("A/1.txt");
     await waitFor(() => expect(screen.getByRole("button", { name: /^Enviar$/ })).toBeEnabled());
