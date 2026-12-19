@@ -67,7 +67,7 @@ rclone ships inside every package: you don't need to install it separately.
 
 ## Status
 
-Runs on Linux (Flatpak, `.deb`, `.rpm`, Arch package, AppImage) and Windows. Current version: **1.2.0-rc.8** (release candidate).
+Runs on Linux (Flatpak, `.deb`, `.rpm`, Arch package, AppImage) and Windows. Current version: **1.2.0**.
 
 Known limitations:
 - packages are not code-signed, so SmartScreen warns on Windows;

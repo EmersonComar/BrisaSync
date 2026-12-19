@@ -2,6 +2,23 @@
 
 Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui. No metainfo a pré-release leva `~` no lugar do `-` (`1.2.0~rc.8` para a tag `v1.2.0-rc.8`), para a AppStream ordená-la antes da `1.2.0`.
 
+## 1.2.0 — 2026-12-19
+
+Versão estável: sincronização mais segura contra perda de arquivos, assistentes para conectar o Google Drive e o Dropbox com um projeto próprio, motor de sincronização rclone 1.76.1 e uma tela Atividade mais completa. Reúne as versões de teste 1.2.0-beta.1 a 1.2.0-rc.8.
+
+- Arquivos apagados não voltam sozinhos e nada some sem aviso: quando uma sincronização apagaria mais da metade de uma pasta, ou quando todos os arquivos de um lado aparecem alterados de uma vez, o app para e pergunta o que fazer.
+- Uma ressincronização sempre espera a sua confirmação e mantém a versão mais nova de cada arquivo; uma sincronização interrompida (pausa, saída, atualização, queda de rede) é retomada na rodada seguinte, sem ressincronizar.
+- Pastas que se sobrepõem são recusadas, uma pasta em disco desconectado não é recriada vazia, e envios, downloads e restaurações nunca substituem um arquivo que apareceu durante a operação.
+- Lixeira local de 30 dias, com item próprio na barra lateral. Na nuvem, o que é apagado ou substituído fica 30 dias na pasta .brisasync-lixeira; depois disso o app apaga de vez no Google Drive e no OneDrive quando a conta permite, para não ocupar a cota, e no Dropbox e no Nextcloud os arquivos passam para a área de excluídos do provedor.
+- Ao conectar o Google Drive, um assistente guia a criação de um projeto OAuth próprio, e no Dropbox dá para usar um app próprio, cada conta com a própria cota. Login do Google e da Microsoft com PKCE.
+- Motor de sincronização rclone 1.76.1, exigido pelo OneDrive for Business e pelo SharePoint a partir de 1º de abril de 2027.
+- Tela Atividade com filtro por conta, contagens reais, nomes que podem ser copiados, botão Mostrar mais e o motivo real quando uma sincronização para.
+- Proxy, limite de banda em cada sentido e regras de ignorar que valem de fato. O app avisa quando há versão nova; no Arch e no rpm ele mostra o comando para atualizar pelo terminal.
+- Linux: o .deb e o .rpm usam a biblioteca Ayatana para o ícone da bandeja e instalam no Debian 12 e 13, no Ubuntu 24.04 e no Fedora; o AppImage cria o próprio atalho; a janela mostra o ícone do BrisaSync no Wayland.
+- Interface com atalhos Alt+1 a Alt+7, navegação por teclado, melhor contraste, leitor de tela e textos completos em inglês. O relatório de diagnóstico remove senhas, tokens e o nome da pasta pessoal.
+- Desde a rc.8: envios pela aba Arquivos reservam a pasta certa no OneDrive e no Dropbox mesmo com maiúsculas diferentes no caminho, e a cota de contas que não informam o espaço usado mostra “uso não informado”.
+- Quem instalou uma versão de teste (beta ou rc) pelo .deb: o atualizador do app instala a 1.2.0 normalmente. Ao instalar o .deb à mão, o apt pode avisar que é uma versão anterior (downgrade); pode confirmar, ou usar sudo apt install --allow-downgrades com o arquivo.
+
 ## 1.2.0-rc.8 — 2026-12-18
 
 Oitava versão candidata (Release Candidate): correções de uma revisão completa antes da versão estável, com o pacote .deb instalável de novo no Debian e no Ubuntu.

@@ -68,7 +68,7 @@ O rclone vai dentro de todos os pacotes: não é preciso instalá-lo separadamen
 
 ## Estado
 
-Funciona em Linux (Flatpak, `.deb`, `.rpm`, pacote Arch, AppImage) e Windows. Versão atual: **1.2.0-rc.8** (versão candidata).
+Funciona em Linux (Flatpak, `.deb`, `.rpm`, pacote Arch, AppImage) e Windows. Versão atual: **1.2.0**.
 
 Limitações conhecidas:
 - os pacotes não são assinados, então o SmartScreen avisa no Windows;
