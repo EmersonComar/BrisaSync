@@ -128,9 +128,8 @@ fn troca_home(texto: &str, home: Option<&str>) -> String {
     let mut anterior: Option<char> = None;
     while let Some(pos) = resto.find(home) {
         let antes = resto[..pos].chars().next_back().or(anterior);
-        let depois = resto[pos + home.len()..].chars().next();
         let inicio_ok = !antes.is_some_and(|c| letra_de_palavra(c) || c == '/');
-        let fim_ok = matches!(depois, None | Some('/' | '\\'));
+        let fim_ok = fim_de_home(&resto[pos + home.len()..]);
         saida.push_str(&resto[..pos]);
         saida.push_str(if inicio_ok && fim_ok { "~" } else { home });
         anterior = home.chars().next_back();
@@ -138,6 +137,27 @@ fn troca_home(texto: &str, home: Option<&str>) -> String {
     }
     saida.push_str(resto);
     saida
+}
+
+/// O que vem logo depois de `home` encerra o nome da pasta: fim do texto,
+/// separador, espaço ou pontuação que fecha um caminho citado (aspas,
+/// parênteses, vírgula, dois-pontos…). O ponto só conta seguido de espaço ou
+/// fim (fim de frase); `/home/ana.bak`, `/home/ana-x` e `/home/ana_x` são
+/// outras pastas.
+fn fim_de_home(depois: &str) -> bool {
+    let fecha = |c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '/' | '\\' | '"' | '\'' | '`' | ')' | ']' | '}' | '>' | ',' | ';' | ':' | '!' | '?'
+            )
+    };
+    let mut chars = depois.chars();
+    match chars.next() {
+        None => true,
+        Some('.') => chars.next().is_none_or(|c| c.is_whitespace() || fecha(c)),
+        Some(c) => fecha(c),
+    }
 }
 
 #[cfg(test)]
@@ -191,6 +211,23 @@ mod tests {
             redigir("/home/anabela/x", Some("/home/ana")),
             "/home/anabela/x"
         );
+        for (entrada, esperado) in [
+            ("pasta /home/ana não permitida", "pasta ~ não permitida"),
+            (r#"("/home/ana")"#, r#"("~")"#),
+            ("'/home/ana', x", "'~', x"),
+            ("em /home/ana.", "em ~."),
+            ("em /home/ana. Depois", "em ~. Depois"),
+            ("/home/ana: negado", "~: negado"),
+            ("/home/ana; x", "~; x"),
+            ("[/home/ana]", "[~]"),
+            ("/home/ana_x/a", "/home/ana_x/a"),
+            ("/home/ana-x/a", "/home/ana-x/a"),
+            ("/home/ana.bak/a", "/home/ana.bak/a"),
+            ("/home/ana.bak", "/home/ana.bak"),
+            ("/home/anabela", "/home/anabela"),
+        ] {
+            assert_eq!(redigir(entrada, Some("/home/ana")), esperado, "{entrada}");
+        }
         assert_eq!(redigir("/etc/x", Some("/")), "/etc/x");
         assert_eq!(redigir("/etc/x", Some("")), "/etc/x");
     }
