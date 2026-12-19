@@ -152,6 +152,15 @@ Todos os pacotes da Release, menos o portátil, saem do `.github/workflows/relea
 `Categories=Network;FileTransfer;`. O AppImage do CI sai menor (102,8 MB) porque o
 `appimagetool` do Ubuntu 22.04 comprime diferente do daqui.
 
+Canal da Release: tag sem sufixo (`v1.2.0`) sai como rascunho e é publicada à mão
+depois de revisar as notas. Tag com sufixo (`-rc.N`, `-beta.N`) sai publicada; se a
+release normal mais recente for uma estável, ela sai como **pré-release** e não vira
+a "latest" (de onde o atualizador do app lê o `latest.json`), para quem está na
+estável não receber rc. Enquanto não houver estável depois das rc (o ciclo da 1.2.0),
+a rc vira a latest e atualiza as anteriores. A regra está em
+`.github/scripts/canal_release.py`. Publique a estável antes de criar a tag da rc
+seguinte: com a estável ainda em rascunho, a rc nova viraria a latest.
+
 A busca do motor (`Rclone::find_binary`) tenta, em ordem: `BRISASYNC_RCLONE`, a cópia
 ao lado do executável (`rclone` ou `rclone.exe`, conforme o sistema) e em
 `resources/`, `lib/BrisaSync/rclone` e `lib/brisasync/rclone` (pacotes), `PATH`,

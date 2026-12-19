@@ -13,8 +13,25 @@ jobs:
   # senão o instalador, o latest.json e o "Sobre" saem com números diferentes.
   check-version:
     runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.canal.outputs.prerelease }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # Depois da primeira estável de uma linha (ex.: v1.2.0), uma tag com
+      # sufixo (v1.2.1-rc.1, v1.3.0-beta.1) não pode virar a "latest": o
+      # atualizador do app lê /releases/latest/download/latest.json e
+      # ofereceria a rc a todo mundo na estável. Antes da estável (rc.1..rc.N
+      # da 1.2.0) a rc segue virando a latest, para as rc se atualizarem.
+      # Regra em .github/scripts/canal_release.py.
+      - name: Decidir se a release sai como pré-release
+        id: canal
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | python3 .github/scripts/canal_release.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
 
       - name: Tag confere com a versão do app
         run: |
@@ -119,15 +136,26 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: "BrisaSync ${{ github.ref_name }}"
           releaseBody: "${{ contains(github.ref_name, '-rc.') && 'Versão candidata (Release Candidate): pronta para uso, salvo problemas de última hora. Release candidate: ready to use unless last-minute problems show up. Notas / notes: https://github.com/fabio-agreles/BrisaSync/blob/main/CHANGELOG.md · Problemas / issues: https://github.com/fabio-agreles/BrisaSync/issues' || contains(github.ref_name, '-') && 'Versão de teste (beta): pode ter falhas. Relate problemas em https://github.com/fabio-agreles/BrisaSync/issues.' || 'Notas desta versão / release notes: https://github.com/fabio-agreles/BrisaSync/blob/main/CHANGELOG.md' }}"
-          # Desde a 1.2.0-beta.2 a beta é a versão principal: tag com sufixo sai
-          # publicada (e vira a "latest", que o atualizador do app lê). Versões
-          # sem sufixo seguem como rascunho para revisão das notas. Obs.: o
-          # tauri-action perdia o `prerelease: true` ao publicar no fim, então
-          # marcar beta como pré-release exigiria um `gh release edit` depois.
+          # Tag com sufixo sai publicada. Se já existe uma estável, sai como
+          # pré-release (não vira a "latest"; ver o passo "Decidir..." do
+          # check-version); senão vira a latest, como as rc da 1.2.0. Versões
+          # sem sufixo saem como rascunho, publicado à mão depois de revisar
+          # as notas. O tauri-action (v0.6.2) cria a release já com o
+          # `prerelease` daqui; os passos "Manter fora da latest" abaixo e o
+          # job `canal` conferem de novo, caso ele perca a marcação.
           releaseDraft: ${{ !contains(github.ref_name, '-') }}
-          prerelease: false
+          prerelease: ${{ needs.check-version.outputs.prerelease == 'true' }}
           # O RPM não aceita "-" na versão: em pré-release ele sai no passo seguinte.
           args: ${{ matrix.platform == 'ubuntu-22.04' && contains(github.ref_name, '-') && '--bundles deb,appimage' || matrix.args }}
+
+      # A release já existe aqui: remarca logo, para encurtar a janela em que
+      # ela seria a latest se o tauri-action tiver perdido o `prerelease`.
+      - name: Manter fora da latest
+        if: needs.check-version.outputs.prerelease == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
 
       # RPM de pré-release, na convenção do Fedora: v1.2.0-beta.1 vira versão
       # 1.2.0 com release 0.beta.1 (fica antes da 1.2.0-1 final no dnf). Só a
@@ -236,3 +264,22 @@ jobs:
     with:
       tag: ${{ github.ref_name }}
     secrets: inherit
+
+  # Última conferência, com todos os arquivos já na release (roda mesmo se o
+  # Flatpak ou o Arch falharem): a tag com sufixo que deve ser pré-release
+  # não pode ter ficado como a "latest".
+  canal:
+    needs: [check-version, build, flatpak, arch]
+    if: always() && needs.check-version.outputs.prerelease == 'true'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Marcar como pré-release e conferir a latest
+        run: |
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --latest=false
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          echo "latest: $latest"
+          if [ "$latest" = "$GITHUB_REF_NAME" ]; then
+            echo "::error::$GITHUB_REF_NAME continua como latest"; exit 1
+          fi
