@@ -519,7 +519,8 @@ class DemoBackend {
     this.trash = [];
   }
 
-  async accountUsage() {
+  /// Os números da demonstração são fixos: forçar a releitura não muda nada.
+  async accountUsage(_forcar?: boolean) {
     await delay(120);
     return [
       {
