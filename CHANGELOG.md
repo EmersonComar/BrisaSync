@@ -2,6 +2,16 @@
 
 Notas de cada versão do BrisaSync, da mais nova para a mais antiga. O mesmo texto vai no metainfo do Flatpak (`app/flatpak/app.brisasync.BrisaSync.metainfo.xml`), que é a fonte: ao lançar uma versão, acrescente a entrada lá e aqui. No metainfo a pré-release leva `~` no lugar do `-` (`1.2.0~rc.8` para a tag `v1.2.0-rc.8`), para a AppStream ordená-la antes da `1.2.0`.
 
+## 1.2.1 — 2026-12-20
+
+Lixeira na nuvem: veja quanto a .brisasync-lixeira ocupa em cada conta e esvazie quando quiser.
+
+- Na aba Lixeira, a seção Lixeira na nuvem mostra, para cada conta, quanto espaço ocupam as cópias de arquivos apagados ou substituídos guardadas na pasta .brisasync-lixeira, e o botão Esvaziar libera esse espaço sem esperar os 30 dias.
+- No Google Drive e no OneDrive, esvaziar apaga de vez, sem passar pela lixeira do provedor, que continuaria ocupando a cota. Se a conta não tiver essa permissão, como num drive compartilhado, os arquivos vão para a lixeira do provedor, e o app avisa.
+- No Dropbox, os arquivos vão para a área de excluídos, que não conta na cota; no Nextcloud, vão para os arquivos excluídos do servidor, que também não contam na cota.
+- Pastas que estiverem sincronizando e envios em andamento ficam para depois: nada é apagado no meio de uma sincronização. A cota da conta é atualizada depois de esvaziar.
+- A limpeza automática de 30 dias e o esvaziar nunca seguem atalhos do Google Drive nem pastas compartilhadas do OneDrive, e só recorrem à lixeira do provedor quando falta permissão para apagar de vez.
+
 ## 1.2.0 — 2026-12-19
 
 Versão estável: sincronização mais segura contra perda de arquivos, assistentes para conectar o Google Drive e o Dropbox com um projeto próprio, motor de sincronização rclone 1.76.1 e uma tela Atividade mais completa. Reúne as versões de teste 1.2.0-beta.1 a 1.2.0-rc.8.
