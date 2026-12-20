@@ -1,4 +1,4 @@
-export const VERSION = "1.2.0-rc.8";
+export const VERSION = "1.2.0";
 
 /** Versão candidata (RC): o site mostra o selo e o aviso de pré-lançamento. */
 export const IS_RC = VERSION.includes("-rc.");

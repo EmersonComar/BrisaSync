@@ -10,77 +10,17 @@
 export type Linha = { pt: string; en: string };
 export type Versao = { versao: string; data: string; texto: Linha };
 
-export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = {
-  versao: "1.2.0",
-  candidatas: [
-    {
-      versao: "1.2.0-rc.8",
-      data: "2026-12-18",
-      texto: {
-        pt: "Correções de uma revisão completa antes da versão estável: o .deb volta a instalar no Debian e no Ubuntu, o tamanho das pastas na aba Arquivos fica certo e a sincronização explica melhor por que parou.",
-        en: "Fixes from a full review before the stable release: the .deb installs again on Debian and Ubuntu, folder sizes in the Files tab are right, and syncing explains better why it stopped.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.7",
-      data: "2026-12-15",
-      texto: {
-        pt: "Motor de sincronização atualizado para o rclone 1.76.1, exigido pelo OneDrive for Business e pelo SharePoint a partir de abril de 2027, com correções nos conflitos e de segurança.",
-        en: "Sync engine updated to rclone 1.76.1, required by OneDrive for Business and SharePoint from April 2027, with conflict and security fixes.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.6",
-      data: "2026-12-15",
-      texto: {
-        pt: "Assistentes para conectar o Google Drive e o Dropbox com um projeto seu, e a Atividade lista mais arquivos de cada sincronização, com o total real.",
-        en: "Wizards to connect Google Drive and Dropbox with a project of your own, and Activity lists more files from each sync, with the real total.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.5",
-      data: "2026-12-08",
-      texto: {
-        pt: "Arquivos apagados não voltam sozinhos: ressincronizar só com a sua confirmação. Erros em destaque, ícone certo no Wayland e atalhos Alt+1 a Alt+7.",
-        en: "Deleted files don't come back on their own: resyncing only with your confirmation. Errors stand out, the right icon on Wayland and Alt+1 to Alt+7 shortcuts.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.4",
-      data: "2026-12-07",
-      texto: {
-        pt: "Lixeira com item próprio na barra lateral, aviso do limite do Dropbox, OneDrive mais rápido e comando de atualização para Arch e rpm.",
-        en: "Trash gets its own sidebar entry, Dropbox limit notice, faster OneDrive and an update command for Arch and rpm.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.3",
-      data: "2026-12-06",
-      texto: {
-        pt: "Envios e restaurações nunca sobrescrevem um arquivo existente, e o relatório de diagnóstico esconde senhas e tokens.",
-        en: "Uploads and restores never overwrite an existing file, and the diagnostic report hides passwords and tokens.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.2",
-      data: "2026-12-06",
-      texto: {
-        pt: "Pausar, atualizar e fechar o app só seguem quando o motor confirma que parou; mudanças detectadas não se perdem.",
-        en: "Pausing, updating and quitting only go on once the engine confirms it stopped; detected changes are never lost.",
-      },
-    },
-    {
-      versao: "1.2.0-rc.1",
-      data: "2026-12-04",
-      texto: {
-        pt: "Primeira candidata, com as correções de uma auditoria completa: pastas sobrepostas recusadas e fechar o app com calma durante a sincronização.",
-        en: "First candidate, with fixes from a full audit: overlapping folders are refused and quitting during a sync is handled gently.",
-      },
-    },
-  ],
-};
+export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = null;
 
 export const ESTAVEIS: Versao[] = [
+  {
+    versao: "1.2.0",
+    data: "2026-12-19",
+    texto: {
+      pt: "Sincronização mais segura contra perda de arquivos, assistentes para conectar o Google Drive e o Dropbox com um projeto próprio, motor rclone 1.76.1, Atividade mais completa e pacotes .deb e .rpm que instalam no Debian, no Ubuntu e no Fedora.",
+      en: "Safer syncing against file loss, wizards to connect Google Drive and Dropbox with your own project, the rclone 1.76.1 engine, a more complete Activity screen and .deb and .rpm packages that install on Debian, Ubuntu and Fedora.",
+    },
+  },
   {
     versao: "1.0.0",
     data: "2026-11-20",
