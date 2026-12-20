@@ -14,6 +14,14 @@ export const EM_TESTE: { versao: string; candidatas: Versao[] } | null = null;
 
 export const ESTAVEIS: Versao[] = [
   {
+    versao: "1.2.1",
+    data: "2026-12-20",
+    texto: {
+      pt: "Lixeira na nuvem: veja quanto a pasta .brisasync-lixeira ocupa em cada conta e esvazie quando quiser; no Google Drive e no OneDrive o espaço volta para a cota.",
+      en: "Cloud trash: see how much the .brisasync-lixeira folder takes in each account and empty it whenever you like; on Google Drive and OneDrive the space goes back to your quota.",
+    },
+  },
+  {
     versao: "1.2.0",
     data: "2026-12-19",
     texto: {
