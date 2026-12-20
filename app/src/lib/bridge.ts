@@ -6,6 +6,7 @@ import type {
   AccountUsage,
   Conflict,
   EngineStatus,
+  EsvaziamentoDaNuvem,
   FolderSize,
   NewProfile,
   OAuthInfo,
@@ -58,6 +59,14 @@ export type Backend = {
   listTrash(): Promise<import("./types").TrashItem[]>;
   restoreTrashItem(id: string, destinationDir: string): Promise<string>;
   emptyTrash(): Promise<void>;
+  /** Quanto a `.brisasync-lixeira` (lixeira na nuvem) ocupa na conta. */
+  cloudTrashUsage(account: string): Promise<FolderSize>;
+  /** Para as medidas da lixeira na nuvem em curso (a tela saiu). */
+  cancelCloudTrashUsage(): Promise<void>;
+  /** Contas com a lixeira na nuvem sendo esvaziada agora. */
+  cloudTrashEmptying(): Promise<string[]>;
+  /** Esvazia a lixeira na nuvem da conta (apaga de vez no Drive e no OneDrive). */
+  emptyCloudTrash(account: string): Promise<EsvaziamentoDaNuvem>;
   accountUsage(forcar?: boolean): Promise<AccountUsage[]>;
   // E-mail de cada conta (só as que dão para descobrir): a janela mostra o
   // endereço embaixo do nome, para não confundir "Google Drive 1" com "2".
@@ -129,6 +138,10 @@ const desktop: Backend = {
   listTrash: () => invoke("list_trash"),
   restoreTrashItem: (id, destinationDir) => invoke("restore_trash_item", { id, destinationDir }),
   emptyTrash: () => invoke("empty_trash"),
+  cloudTrashUsage: (account) => invoke("cloud_trash_usage", { account }),
+  cancelCloudTrashUsage: () => invoke("cancel_cloud_trash_usage"),
+  cloudTrashEmptying: () => invoke("cloud_trash_emptying"),
+  emptyCloudTrash: (account) => invoke("empty_cloud_trash", { account }),
   accountUsage: (forcar) => invoke("account_usage", { forcar }),
   accountEmails: () => invoke("account_emails"),
   cancelAuthorization: () => invoke("cancel_authorization"),
@@ -177,6 +190,10 @@ const demo: Backend = {
   listTrash: () => demoBackend.listTrash(),
   restoreTrashItem: (id, destinationDir) => demoBackend.restoreTrashItem(id, destinationDir),
   emptyTrash: () => demoBackend.emptyTrash(),
+  cloudTrashUsage: (account) => demoBackend.cloudTrashUsage(account),
+  cancelCloudTrashUsage: async () => {},
+  cloudTrashEmptying: () => demoBackend.cloudTrashEmptying(),
+  emptyCloudTrash: (account) => demoBackend.emptyCloudTrash(account),
   accountUsage: (forcar) => demoBackend.accountUsage(forcar),
   accountEmails: () => demoBackend.accountEmails(),
   cancelAuthorization: async () => {},

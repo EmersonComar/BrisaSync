@@ -262,7 +262,7 @@ pub async fn snapshot(state: &AppState) -> Snapshot {
     let running_profiles = if paused {
         Vec::new()
     } else {
-        state.pastas_em_andamento().await
+        state.pastas_sincronizando().await
     };
 
     if !running {

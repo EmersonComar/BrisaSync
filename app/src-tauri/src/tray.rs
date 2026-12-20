@@ -267,7 +267,7 @@ pub(crate) struct AtividadeNaSaida {
 
 pub(crate) async fn atividade_na_saida(estado: &crate::state::AppState) -> AtividadeNaSaida {
     AtividadeNaSaida {
-        sincronizando: !estado.pastas_em_andamento().await.is_empty(),
+        sincronizando: !estado.pastas_sincronizando().await.is_empty(),
         transferindo: estado.transferencias.load(Ordering::SeqCst) > 0,
     }
 }

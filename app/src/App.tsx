@@ -123,6 +123,8 @@ export default function App() {
 
   const { activity, setActivity, refreshActivity, clearActivity } = useActivity(notify);
   const { usage, setUsage, usageErro, refreshUsage } = useUsage();
+  // Esvaziar a lixeira na nuvem libera espaço: relê a cota sem esperar a validade.
+  const recarregarCota = useCallback(() => void refreshUsage(true), [refreshUsage]);
   const [profilesState, setProfilesState] = useState<import("./lib/types").Profile[]>([]);
   const {
     engine,
@@ -682,7 +684,14 @@ export default function App() {
             />
           ) : null}
 
-          {view === "trash" ? <Trash notify={notify} onCountChange={setTrashCount} recarregar={lixeiraTick} profiles={profiles} /> : null}
+          {view === "trash" ? <Trash
+              notify={notify}
+              onCountChange={setTrashCount}
+              recarregar={lixeiraTick}
+              profiles={profiles}
+              accounts={accounts}
+              onCloudTrashEmptied={recarregarCota}
+            /> : null}
 
           {view === "settings" ? (
             <SettingsView

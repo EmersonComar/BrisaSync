@@ -2220,12 +2220,15 @@ async fn podar_dias_vencidos(
     base: &str,
 ) -> Option<PodaDeDias> {
     let agora = now_ms();
+    let provedor_ou_vazio = provedor.unwrap_or_default();
+    // Atalhos do Drive ignorados (ver `fs_da_lixeira`).
+    let fs_comum = super::fs_da_lixeira(account, provedor_ou_vazio);
     let listagem = state
         .rclone
         .call(
             "operations/list",
             json!({
-                "fs": format!("{account}:"),
+                "fs": fs_comum,
                 "remote": base,
                 "opt": { "recurse": false, "dirsOnly": true }
             }),
@@ -2256,8 +2259,7 @@ async fn podar_dias_vencidos(
         pastas: nomes.len(),
         apagadas: 0,
     };
-    let fs_de_vez = super::fs_para_apagar_de_vez(account, provedor.unwrap_or_default());
-    let fs_comum = format!("{account}:");
+    let fs_de_vez = super::fs_para_apagar_de_vez(account, provedor_ou_vazio);
     for dia in vencidas {
         let mut resultado = state
             .rclone
@@ -2269,8 +2271,11 @@ async fn podar_dias_vencidos(
             .await;
         // Sem permissão para apagar de vez (ex.: drive compartilhado em que a
         // conta só pode mover para a lixeira): fica como antes, na lixeira do
-        // provedor, em vez de a pasta vencida nunca sair.
-        if resultado.is_err() && fs_de_vez != fs_comum {
+        // provedor, em vez de a pasta vencida nunca sair. Só por permissão
+        // (`erro_de_permissao`): um erro passageiro espera a próxima poda.
+        let sem_permissao = matches!(&resultado, Err(erro)
+            if super::erro_de_permissao(provedor_ou_vazio, &erro.to_string()));
+        if sem_permissao && fs_de_vez != fs_comum {
             if let Err(erro) = &resultado {
                 eprintln!(
                     "lixeira da nuvem: não deu para apagar de vez {base}/{dia} em {account} ({erro}); indo pela lixeira do provedor"
@@ -2341,7 +2346,7 @@ pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str, prove
         .call(
             "operations/list",
             json!({
-                "fs": format!("{conta}:"),
+                "fs": super::fs_da_lixeira(conta, provedor),
                 "remote": ".brisasync-lixeira",
                 "opt": { "recurse": false, "dirsOnly": true }
             }),
@@ -2386,29 +2391,32 @@ pub(crate) async fn podar_lixeiras_da_conta(state: &AppState, conta: &str, prove
             // Pela mesma via da poda, para a pasta vazia não ir parar na
             // lixeira do provedor.
             // Sem permissão de apagar de vez (drive compartilhado), repete com
-            // `conta:`, como na poda: a pasta vazia vai para a lixeira do
-            // provedor em vez de ficar para sempre.
+            // o `fs` comum, como na poda: a pasta vazia vai para a lixeira do
+            // provedor em vez de ficar para sempre. Outro erro espera a
+            // próxima poda.
             let de_vez = super::fs_para_apagar_de_vez(conta, provedor);
-            let comum = format!("{conta}:");
-            let mut tentativas = vec![de_vez.clone()];
-            if de_vez != comum {
-                tentativas.push(comum);
-            }
-            for (i, fs) in tentativas.iter().enumerate() {
-                match state
-                    .rclone
-                    .call(
-                        "operations/rmdirs",
-                        json!({ "fs": fs, "remote": base, "leaveRoot": false }),
-                        Duration::from_secs(60),
-                    )
-                    .await
-                {
-                    Ok(_) => break,
-                    Err(erro) => eprintln!(
-                        "lixeira da nuvem: não foi possível tirar {base} vazia em {conta} ({}): {erro}",
-                        if i == 0 { "de vez" } else { "pela lixeira do provedor" }
-                    ),
+            let comum = super::fs_da_lixeira(conta, provedor);
+            let rmdirs = |fs: String| {
+                let base = base.clone();
+                async move {
+                    state
+                        .rclone
+                        .call(
+                            "operations/rmdirs",
+                            json!({ "fs": fs, "remote": base, "leaveRoot": false }),
+                            Duration::from_secs(60),
+                        )
+                        .await
+                }
+            };
+            if let Err(erro) = rmdirs(de_vez.clone()).await {
+                eprintln!("lixeira da nuvem: não foi possível tirar {base} vazia em {conta} (de vez): {erro}");
+                if de_vez != comum && super::erro_de_permissao(provedor, &erro.to_string()) {
+                    if let Err(erro) = rmdirs(comum).await {
+                        eprintln!(
+                            "lixeira da nuvem: não foi possível tirar {base} vazia em {conta} (pela lixeira do provedor): {erro}"
+                        );
+                    }
                 }
             }
         }
@@ -3456,7 +3464,7 @@ mod tests {
                 "2026-10-01"
             ),
             serde_json::json!({
-                "fs": "conta,use_trash=false:",
+                "fs": "conta,use_trash=false,skip_shortcuts=true:",
                 "remote": ".brisasync-lixeira/p1/2026-10-01"
             })
         );

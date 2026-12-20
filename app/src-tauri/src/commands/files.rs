@@ -669,10 +669,24 @@ pub(crate) fn backup_do_envio(account: &str, remote_path: &str, agora: u64) -> S
 /// (que não conta na cota) e no Nextcloud quem decide é o servidor. Uma opção
 /// que o backend não conhece seria ignorada ou recusada, por isso só vai para
 /// quem a tem.
+///
+/// No Drive vai junto `skip_shortcuts=true`, como em `fs_da_lixeira`.
 pub(crate) fn fs_para_apagar_de_vez(conta: &str, provider: &str) -> String {
     match provider {
-        "drive" => format!("{conta},use_trash=false:"),
+        "drive" => format!("{conta},use_trash=false,skip_shortcuts=true:"),
         "onedrive" => format!("{conta},hard_delete=true:"),
+        _ => format!("{conta}:"),
+    }
+}
+
+/// `fs` de toda operação na lixeira da nuvem (medir, listar e, na queda para
+/// a lixeira do provedor, apagar). No Drive, `skip_shortcuts=true`: sem ele o
+/// rclone segue os atalhos como se fossem o original (opção `skip_shortcuts`
+/// do backend drive), e um atalho de pasta lá dentro faria o `delete` e o
+/// `size` alcançarem arquivos reais fora da lixeira.
+pub(crate) fn fs_da_lixeira(conta: &str, provider: &str) -> String {
+    match provider {
+        "drive" => format!("{conta},skip_shortcuts=true:"),
         _ => format!("{conta}:"),
     }
 }
@@ -761,6 +775,10 @@ pub async fn upload_file(
 ) -> AppResult<String> {
     let _transferencia = crate::state::Transferencia::comecar(&state).await?;
     require_account(&state, &account).await?;
+    // Pode gravar backup em `.brisasync-lixeira/envios`: não começa enquanto
+    // o Esvaziar da lixeira na nuvem apaga essa pasta, e o Esvaziar a pula
+    // enquanto este envio estiver em curso.
+    let _envio = state.lixeira_nuvem.comecar_envio(&account)?;
 
     let source = PathBuf::from(&local_path);
     let is_dir = source.is_dir();
@@ -2265,6 +2283,727 @@ pub async fn empty_trash(state: State<'_, AppState>) -> AppResult<()> {
     Ok(())
 }
 
+/// Pasta da lixeira da nuvem na raiz de cada conta (ver `sincronia::lixeira_da_nuvem`).
+const LIXEIRA_DA_NUVEM: &str = ".brisasync-lixeira";
+
+/// O erro do rclone *parece* de caminho inexistente. É só uma pista (o texto
+/// pode vir de uma subpasta que sumiu no meio): antes de tratar como "não
+/// existe", confirme com `caminho_inexistente`.
+fn parece_inexistente(erro: &AppError) -> bool {
+    erro.to_string().contains("directory not found")
+}
+
+/// Confirma com `operations/stat` que `remote` não existe na conta. Uma falha
+/// da consulta não confirma nada: devolve `false`.
+async fn caminho_inexistente(state: &AppState, fs: &str, remote: &str) -> bool {
+    matches!(tipo_na_nuvem(state, fs, remote).await, Ok(None))
+}
+
+fn medida_cancelada() -> AppError {
+    AppError::com_codigo(
+        "tamanho_cancelado",
+        crate::idioma::texto("tamanho cancelado", "size cancelled"),
+    )
+}
+
+/// Dispara `metodo` como job assíncrono no daemon da `geracao` e devolve o id.
+async fn iniciar_job(
+    state: &AppState,
+    geracao: u64,
+    metodo: &str,
+    mut params: Value,
+) -> AppResult<u64> {
+    params["_async"] = json!(true);
+    let resposta = state
+        .rclone
+        .call_na_geracao(geracao, metodo, params, Duration::from_secs(30))
+        .await?;
+    resposta
+        .get("jobid")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            AppError::new(crate::idioma::texto(
+                "o rclone não devolveu o job da operação",
+                "rclone did not return the operation's job",
+            ))
+        })
+}
+
+async fn parar_job(state: &AppState, jobid: u64, geracao: u64) {
+    let _ = state
+        .rclone
+        .call_na_geracao(
+            geracao,
+            "job/stop",
+            json!({ "jobid": jobid }),
+            Duration::from_secs(10),
+        )
+        .await;
+}
+
+/// Espera um job assíncrono do rclone terminar (a cada 500 ms, até `limite`)
+/// e devolve a saída dele. Fala só com o daemon da `geracao`: os ids de job
+/// recomeçam a cada daemon, e consultar ou parar o job N de um daemon novo
+/// atingiria outra tarefa (até uma rodada do bisync). Falha do job vira erro
+/// com o texto do rclone. Prazo estourado ou `job/status` que falhou: tenta
+/// parar o job (na mesma geração) e devolve erro. `cancelado()` verdadeiro:
+/// `tamanho_cancelado` (quem cancelou já parou o job).
+async fn esperar_job(
+    state: &AppState,
+    jobid: u64,
+    geracao: u64,
+    limite: Duration,
+    cancelado: &(dyn Fn() -> bool + Send + Sync),
+) -> AppResult<Value> {
+    let fim = tokio::time::Instant::now() + limite;
+    loop {
+        if cancelado() {
+            return Err(medida_cancelada());
+        }
+        let status = match state
+            .rclone
+            .call_na_geracao(
+                geracao,
+                "job/status",
+                json!({ "jobid": jobid }),
+                Duration::from_secs(10),
+            )
+            .await
+        {
+            Ok(status) => status,
+            Err(erro) => {
+                parar_job(state, jobid, geracao).await;
+                return Err(erro);
+            }
+        };
+        if status.get("finished").and_then(Value::as_bool) == Some(true) {
+            if cancelado() {
+                return Err(medida_cancelada());
+            }
+            if status.get("success").and_then(Value::as_bool) != Some(true) {
+                let erro = status.get("error").and_then(Value::as_str).unwrap_or("");
+                return Err(AppError::new(erro.to_string()));
+            }
+            return Ok(status.get("output").cloned().unwrap_or(Value::Null));
+        }
+        if tokio::time::Instant::now() >= fim {
+            parar_job(state, jobid, geracao).await;
+            return Err(AppError::new(crate::idioma::texto(
+                "a operação na nuvem demorou demais",
+                "the cloud operation took too long",
+            )));
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+}
+
+/// Quanto a lixeira da nuvem (`.brisasync-lixeira`) ocupa numa conta. Pasta que
+/// ainda não existe conta como vazia.
+///
+/// Precisa do daemon (`ensure`), como a cota (`account_usage`), que já o liga
+/// ao abrir o app com alguma conta: medir não dá motivo novo para ele subir.
+#[tauri::command]
+pub async fn cloud_trash_usage(
+    state: State<'_, AppState>,
+    account: String,
+) -> AppResult<FolderSize> {
+    require_account(&state, &account).await?;
+    let provider = super::provedor_da_conta(&state, &account)
+        .await
+        .ok_or_else(provedor_desconhecido)?;
+    tamanho_da_lixeira_da_nuvem(&state, &account, &provider).await
+}
+
+/// Ao sair da tela: para as medidas da lixeira da nuvem em curso.
+#[tauri::command]
+pub async fn cancel_cloud_trash_usage(state: State<'_, AppState>) -> AppResult<()> {
+    for (jobid, geracao) in state.lixeira_nuvem.cancelar_medidas() {
+        parar_job(&state, jobid, geracao).await;
+    }
+    Ok(())
+}
+
+/// Contas com a lixeira da nuvem sendo esvaziada agora: a tela reaberta no
+/// meio mostra "Esvaziando…" em vez do botão.
+#[tauri::command]
+pub async fn cloud_trash_emptying(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    Ok(state.lixeira_nuvem.esvaziando())
+}
+
+/// Mede a lixeira da nuvem da conta. A medida fica guardada por alguns minutos
+/// (`VALIDADE_DA_MEDIDA_DA_LIXEIRA_MS`) e há no máximo uma em curso por conta:
+/// quem chega durante uma medida espera por ela e leva o resultado.
+pub(crate) async fn tamanho_da_lixeira_da_nuvem(
+    state: &AppState,
+    account: &str,
+    provider: &str,
+) -> AppResult<FolderSize> {
+    let fs = fs_da_lixeira(account, provider);
+    let lixeira = &state.lixeira_nuvem;
+    if let Some(guardada) = lixeira.medida_guardada(account, now_ms()) {
+        return Ok(guardada);
+    }
+    let trava = lixeira.trava_da_medida(account);
+    let _guarda = trava.lock().await;
+    if let Some(guardada) = lixeira.medida_guardada(account, now_ms()) {
+        return Ok(guardada);
+    }
+    state.rclone.ensure().await?;
+    let versao = lixeira.versao(account);
+    let geracao = state.rclone.geracao();
+    // O `operations/size` só lê `fs` (ignora `remote`): o caminho vai nele.
+    let jobid = iniciar_job(
+        state,
+        geracao,
+        "operations/size",
+        json!({ "fs": format!("{fs}{LIXEIRA_DA_NUVEM}") }),
+    )
+    .await?;
+    let job = (jobid, geracao);
+    lixeira.registrar_medida(account, job);
+    let resultado = esperar_job(state, jobid, geracao, Duration::from_secs(300), &|| {
+        !lixeira.medida_em_curso(account, job)
+    })
+    .await;
+    lixeira.encerrar_medida(account, job);
+    let tamanho = match resultado {
+        Ok(saida) => {
+            let campo = |nome| saida.get(nome).and_then(Value::as_u64).unwrap_or(0);
+            FolderSize {
+                count: campo("count"),
+                bytes: campo("bytes"),
+                sizeless: campo("sizeless"),
+            }
+        }
+        Err(erro) if erro.code.as_deref() == Some("tamanho_cancelado") => return Err(erro),
+        // Só é "vazia" se a pasta realmente não existe; outro erro aparece.
+        Err(erro)
+            if parece_inexistente(&erro)
+                && caminho_inexistente(state, &fs, LIXEIRA_DA_NUVEM).await =>
+        {
+            FolderSize {
+                count: 0,
+                bytes: 0,
+                sizeless: 0,
+            }
+        }
+        Err(erro) => {
+            return Err(AppError::new(crate::monitor::texto::friendly_error(
+                &erro.to_string(),
+            )))
+        }
+    };
+    lixeira.guardar_medida(account, versao, now_ms(), &tamanho);
+    Ok(tamanho)
+}
+
+/// Resultado do esvaziar da lixeira da nuvem. Uma falha parcial também volta
+/// aqui (em `erro`), sem perder o que deu certo nem os avisos.
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EsvaziamentoDaNuvem {
+    /// Algo foi apagado (ou mandado para a lixeira do provedor): a cota muda.
+    pub liberou: bool,
+    /// Ficou a lixeira de pastas sincronizando agora ou dos envios em curso.
+    pub adiado: bool,
+    /// Parte foi para a lixeira do provedor: a conta não tem permissão para
+    /// apagar de vez (drive compartilhado, por exemplo). O espaço só volta
+    /// quando ela for esvaziada lá.
+    pub na_lixeira_do_provedor: bool,
+    /// Parte não pôde ser apagada: a primeira falha, com texto amigável.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub erro: Option<String>,
+}
+
+/// Como uma exclusão na lixeira da nuvem terminou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Apagado {
+    /// Pelo `fs` de apagar de vez (ou como o provedor apaga, sem a opção).
+    Feito,
+    /// Pela lixeira do provedor: apagar de vez foi negado por permissão.
+    NaLixeiraDoProvedor,
+    /// Já não existia (conferido com `operations/stat`).
+    NaoExistia,
+}
+
+/// O que apagar num caminho da lixeira da nuvem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Exclusao {
+    /// A pasta inteira (`operations/purge`).
+    Pasta,
+    /// Um arquivo (`operations/deletefile`).
+    Arquivo,
+    /// Só os arquivos, em qualquer nível, mantendo a pasta e as subpastas
+    /// (`operations/delete`). Para as pastas de dia em uso: ver
+    /// `dias_preservados`.
+    SoArquivos,
+    /// Pasta compartilhada de outra unidade do OneDrive ("Adicionar ao Meu
+    /// OneDrive"): o rclone a segue e o ID dela é o do original, então nem
+    /// `purge` nem `delete` são seguros. Fica, com aviso.
+    Compartilhada,
+}
+
+/// Pedido RC da exclusão. `base` é o `fs` da conta (termina em `:`). O
+/// `operations/delete` só lê `fs` (`noRemote` em fs/operations/rc.go), então o
+/// caminho vai nele; os outros usam `fs` + `remote`.
+fn pedido_de_exclusao(exclusao: Exclusao, base: &str, remote: &str) -> (&'static str, Value) {
+    match exclusao {
+        Exclusao::Pasta | Exclusao::Compartilhada => {
+            ("operations/purge", json!({ "fs": base, "remote": remote }))
+        }
+        Exclusao::Arquivo => (
+            "operations/deletefile",
+            json!({ "fs": base, "remote": remote }),
+        ),
+        Exclusao::SoArquivos => (
+            "operations/delete",
+            json!({ "fs": format!("{base}{remote}") }),
+        ),
+    }
+}
+
+/// Prazo de uma exclusão. `purge` e `deletefile` são uma chamada à API em
+/// todos os provedores do app (o Drive, o OneDrive, o Dropbox e o WebDAV
+/// apagam a pasta inteira no servidor), então 10 minutos sobram. O
+/// `operations/delete` apaga arquivo por arquivo: uma pasta de hoje cheia pode
+/// ter milhares, por isso uma hora.
+fn prazo_da_exclusao(exclusao: Exclusao) -> Duration {
+    match exclusao {
+        Exclusao::SoArquivos => Duration::from_secs(3600),
+        _ => Duration::from_secs(600),
+    }
+}
+
+/// A falha de apagar de vez foi por falta de permissão? Só aí vale cair na
+/// lixeira do provedor (`conta:`): um erro passageiro (prazo, rede, 5xx, limite
+/// de pedidos) mandaria para lá algo que daria para apagar de vez depois, e a
+/// cota ficaria presa mais 30 dias.
+///
+/// Google Drive: o rclone devolve `googleapi: Error 403: <mensagem>, <motivo>`
+/// (googleapi.Error). 403 também é limite de pedidos e de cota, então esses
+/// motivos ficam de fora. OneDrive: `<código>[: <código interno>]: <mensagem>`
+/// (backend/onedrive/api/types.go); `accessDenied`/`notAllowed` e o
+/// `permanentDelete` não suportado.
+pub(crate) fn erro_de_permissao(provider: &str, erro: &str) -> bool {
+    match provider {
+        "drive" => {
+            const LIMITES: [&str; 7] = [
+                "rateLimitExceeded",
+                "userRateLimitExceeded",
+                "dailyLimitExceeded",
+                "quotaExceeded",
+                "storageQuotaExceeded",
+                "sharingRateLimitExceeded",
+                "downloadQuotaExceeded",
+            ];
+            const PERMISSAO: [&str; 6] = [
+                "insufficientFilePermissions",
+                "insufficientPermissions",
+                "cannotDelete",
+                "teamDrive",
+                "sharedDrive",
+                "appNotAuthorizedToFile",
+            ];
+            PERMISSAO.iter().any(|motivo| erro.contains(motivo))
+                || (erro.contains("Error 403") && !LIMITES.iter().any(|m| erro.contains(m)))
+        }
+        "onedrive" => {
+            let minusculo = erro.to_lowercase();
+            minusculo.contains("accessdenied")
+                || minusculo.contains("notallowed")
+                || (minusculo.contains("permanentdelete")
+                    && (minusculo.contains("notsupported")
+                        || minusculo.contains("not supported")
+                        || minusculo.contains("denied")
+                        || minusculo.contains("not allowed")))
+        }
+        _ => false,
+    }
+}
+
+/// Apaga `remote` (ver `Exclusao`) pelo `fs` de apagar de vez. Se a conta tem
+/// um `fs` diferente para isso e a falha foi de permissão, repete com o `fs`
+/// comum, que manda para a lixeira do provedor. Outros erros voltam como erro.
+async fn apagar_na_lixeira_da_nuvem(
+    state: &AppState,
+    geracao: u64,
+    account: &str,
+    provider: &str,
+    exclusao: Exclusao,
+    remote: &str,
+) -> AppResult<Apagado> {
+    let fs_de_vez = fs_para_apagar_de_vez(account, provider);
+    let fs_comum = fs_da_lixeira(account, provider);
+    let tentar = |base: String| async move {
+        let (metodo, params) = pedido_de_exclusao(exclusao, &base, remote);
+        let jobid = iniciar_job(state, geracao, metodo, params).await?;
+        esperar_job(state, jobid, geracao, prazo_da_exclusao(exclusao), &|| {
+            false
+        })
+        .await
+        .map(|_| ())
+    };
+    let erro = match tentar(fs_de_vez.clone()).await {
+        Ok(()) => return Ok(Apagado::Feito),
+        Err(erro) => erro,
+    };
+    if parece_inexistente(&erro) && caminho_inexistente(state, &fs_comum, remote).await {
+        return Ok(Apagado::NaoExistia);
+    }
+    if fs_de_vez == fs_comum || !erro_de_permissao(provider, &erro.to_string()) {
+        return Err(erro);
+    }
+    eprintln!(
+        "lixeira da nuvem: sem permissão para apagar de vez {remote} em {account} ({erro}); indo pela lixeira do provedor"
+    );
+    match tentar(fs_comum.clone()).await {
+        Ok(()) => Ok(Apagado::NaLixeiraDoProvedor),
+        Err(erro)
+            if parece_inexistente(&erro) && caminho_inexistente(state, &fs_comum, remote).await =>
+        {
+            Ok(Apagado::NaoExistia)
+        }
+        Err(erro) => Err(erro),
+    }
+}
+
+/// Pastas de dia cujas *pastas* não podem sair: a de hoje (UTC), que é o
+/// `backupDir1` das rodadas e o destino dos backups de envio de hoje, e as
+/// vizinhas, para uma operação que cruze a meia-noite (ou uma rodada que
+/// começou ontem) não apagar a pasta em uso. No Drive e no OneDrive o `fs`
+/// em cache do rclone guarda o ID dessas pastas e das subpastas: apagá-las
+/// faria as próximas gravações darem 404. Delas saem só os arquivos.
+fn dias_preservados(agora_ms: u64) -> [String; 3] {
+    let dia = 86_400_000;
+    [
+        super::sincronia::dia_da_lixeira(agora_ms.saturating_sub(dia)),
+        super::sincronia::dia_da_lixeira(agora_ms),
+        super::sincronia::dia_da_lixeira(agora_ms + dia),
+    ]
+}
+
+/// Um item listado na lixeira da nuvem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ItemDaLixeira {
+    nome: String,
+    pasta: bool,
+    /// ID do provedor (`operations/list` o devolve quando o backend tem).
+    id: String,
+}
+
+/// Unidade de um ID do OneDrive (`<driveId>#<itemId>`, ver `Item.GetID` no
+/// backend): itens compartilhados ("Adicionar ao Meu OneDrive") vêm com a
+/// unidade do dono.
+fn unidade_do_id(id: &str) -> Option<String> {
+    id.split_once('#')
+        .map(|(unidade, _)| unidade.to_lowercase())
+}
+
+/// No OneDrive, o item é de outra unidade que a da lixeira?
+fn de_outra_unidade(provider: &str, id: &str, unidade: Option<&str>) -> bool {
+    provider == "onedrive"
+        && matches!((unidade_do_id(id), unidade), (Some(item), Some(lixeira)) if item != lixeira)
+}
+
+/// Lista `remote` na conta (um nível, ou tudo com `recursivo`). `None` se o
+/// caminho não existe (conferido com `operations/stat`).
+async fn listar_na_lixeira(
+    state: &AppState,
+    geracao: u64,
+    fs: &str,
+    remote: &str,
+    recursivo: bool,
+) -> AppResult<Option<Vec<ItemDaLixeira>>> {
+    let listagem = state
+        .rclone
+        .call_na_geracao(
+            geracao,
+            "operations/list",
+            json!({
+                "fs": fs,
+                "remote": remote,
+                "opt": { "recurse": recursivo, "dirsOnly": recursivo, "noModTime": true }
+            }),
+            Duration::from_secs(if recursivo { 600 } else { 60 }),
+        )
+        .await;
+    match listagem {
+        Ok(resposta) => Ok(Some(
+            resposta
+                .get("list")
+                .and_then(Value::as_array)
+                .map(|itens| {
+                    itens
+                        .iter()
+                        .filter_map(|item| {
+                            let texto = |campo| item.get(campo).and_then(Value::as_str);
+                            Some(ItemDaLixeira {
+                                nome: texto("Name")?.to_string(),
+                                pasta: item.get("IsDir").and_then(Value::as_bool).unwrap_or(false),
+                                id: texto("ID").unwrap_or_default().to_string(),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        )),
+        Err(erro) if parece_inexistente(&erro) && caminho_inexistente(state, fs, remote).await => {
+            Ok(None)
+        }
+        Err(erro) => Err(AppError::new(crate::monitor::texto::friendly_error(
+            &erro.to_string(),
+        ))),
+    }
+}
+
+/// O que fazer com cada item de uma subpasta (`<pasta>` ou `envios`) da
+/// lixeira: arquivo sai com `deletefile`, pasta de dia preservada fica com as
+/// pastas (só os arquivos saem), qualquer outra pasta sai inteira, e uma
+/// pasta compartilhada de outra unidade do OneDrive fica. A própria subpasta
+/// fica: o `conta:` em cache pode guardar o ID dela.
+fn exclusoes_da_subpasta(
+    itens: &[ItemDaLixeira],
+    preservados: &[String],
+    provider: &str,
+    unidade: Option<&str>,
+) -> Vec<(String, Exclusao)> {
+    itens
+        .iter()
+        .filter(|item| !item.nome.is_empty() && item.nome != "." && item.nome != "..")
+        .map(|item| {
+            let exclusao = if de_outra_unidade(provider, &item.id, unidade) {
+                Exclusao::Compartilhada
+            } else if !item.pasta {
+                Exclusao::Arquivo
+            } else if preservados.contains(&item.nome) {
+                Exclusao::SoArquivos
+            } else {
+                Exclusao::Pasta
+            };
+            (item.nome.clone(), exclusao)
+        })
+        .collect()
+}
+
+fn pasta_compartilhada(remote: &str) -> AppError {
+    AppError::new(crate::idioma::escolhe(
+        format!("{remote} tem uma pasta compartilhada de outra pessoa; o app não a apaga, remova-a pelo OneDrive"),
+        format!("{remote} holds a folder shared by someone else; the app won't delete it, remove it in OneDrive"),
+    ))
+}
+
+/// Reserva a pasta `id` como se fosse começar uma rodada dela (`begin_start`),
+/// sob a admissão, como `reservar_pastas`: nenhuma rodada começa enquanto a
+/// lixeira dela é apagada. `false` se há rodada em preparação ou em curso.
+/// Enquanto reservada, a pasta não aparece como "sincronizando"
+/// (`AppState::pastas_sincronizando`).
+async fn reservar_lixeira_da_pasta(state: &AppState, id: &str) -> bool {
+    let _admissao = state.admissao.lock().await;
+    if !state.begin_start(id).await {
+        return false;
+    }
+    if state.perfil_tem_job_pendente(id).await {
+        state.end_start(id).await;
+        return false;
+    }
+    state.lixeira_nuvem.marcar_reservada(id, true);
+    true
+}
+
+async fn liberar_lixeira_da_pasta(state: &AppState, id: &str) {
+    state.lixeira_nuvem.marcar_reservada(id, false);
+    state.end_start(id).await;
+}
+
+/// Esvazia a lixeira da nuvem (`.brisasync-lixeira`) de uma conta, apagando de
+/// vez onde o provedor permite (ver `fs_para_apagar_de_vez`). Como o "Esvaziar"
+/// da lixeira local, deixa de fora o que pertence a pastas sincronizando agora
+/// e os envios em curso, com `adiado`. A poda automática de 30 dias não muda.
+#[tauri::command]
+pub async fn empty_cloud_trash(
+    state: State<'_, AppState>,
+    account: String,
+) -> AppResult<EsvaziamentoDaNuvem> {
+    require_account(&state, &account).await?;
+    let provider = list_accounts_inner(&state)
+        .await?
+        .into_iter()
+        .find(|item| item.name == account)
+        .map(|conta| conta.provider)
+        .ok_or_else(provedor_desconhecido)?;
+    esvaziar_lixeira_da_nuvem(&state, &account, &provider).await
+}
+
+fn provedor_desconhecido() -> AppError {
+    AppError::new(crate::idioma::texto(
+        "não foi possível saber o provedor desta conta; tente de novo",
+        "couldn't tell this account's provider; try again",
+    ))
+}
+
+/// Ver `empty_cloud_trash`. Cada subpasta (`<pasta>` ou `envios`) é reservada
+/// durante a exclusão dela e liberada logo depois, mesmo em erro; arquivos
+/// soltos na raiz da lixeira (o app não cria nenhum) também saem, para a
+/// lixeira chegar a "Vazia". Falha parcial volta em `erro`, junto com o resto.
+pub(crate) async fn esvaziar_lixeira_da_nuvem(
+    state: &AppState,
+    account: &str,
+    provider: &str,
+) -> AppResult<EsvaziamentoDaNuvem> {
+    // Conta como transferência: a atualização espera, e a saída pergunta.
+    let _transferencia = crate::state::Transferencia::comecar(state).await?;
+    let trava = state.lixeira_nuvem.trava(account);
+    let _guarda = trava.lock().await;
+    let _esvaziando = state.lixeira_nuvem.marcar_esvaziando(account);
+    state.rclone.ensure().await?;
+    let geracao = state.rclone.geracao();
+    // Atalhos do Drive ignorados em toda listagem (ver `fs_da_lixeira`).
+    let fs = fs_da_lixeira(account, provider);
+
+    // "Hoje" uma vez só, no início; ver `dias_preservados`.
+    let preservados = dias_preservados(now_ms());
+    let Some(itens) = listar_na_lixeira(state, geracao, &fs, LIXEIRA_DA_NUVEM, false).await? else {
+        return Ok(EsvaziamentoDaNuvem::default());
+    };
+    let validos: Vec<String> = super::sincronia::subpastas_da_lixeira_para_podar(
+        &itens
+            .iter()
+            .map(|item| item.nome.clone())
+            .collect::<Vec<_>>(),
+    );
+    let itens: Vec<ItemDaLixeira> = itens
+        .into_iter()
+        .filter(|item| validos.contains(&item.nome))
+        .collect();
+
+    let mut resultado = EsvaziamentoDaNuvem::default();
+    let mut anotar = |remote: &str, feito: AppResult<Apagado>| match feito {
+        Ok(Apagado::Feito) => resultado.liberou = true,
+        Ok(Apagado::NaLixeiraDoProvedor) => {
+            resultado.liberou = true;
+            resultado.na_lixeira_do_provedor = true;
+        }
+        Ok(Apagado::NaoExistia) => {}
+        Err(erro) => {
+            eprintln!("lixeira da nuvem: não foi possível esvaziar {remote} em {account}: {erro}");
+            resultado
+                .erro
+                .get_or_insert_with(|| crate::monitor::texto::friendly_error(&erro.to_string()));
+        }
+    };
+
+    // Arquivos soltos na raiz: o app não cria nenhum, mas contam no tamanho.
+    for item in itens.iter().filter(|item| !item.pasta) {
+        let remote = format!("{LIXEIRA_DA_NUVEM}/{}", item.nome);
+        let feito = apagar_na_lixeira_da_nuvem(
+            state,
+            geracao,
+            account,
+            provider,
+            Exclusao::Arquivo,
+            &remote,
+        )
+        .await;
+        anotar(&remote, feito);
+    }
+    for item in itens.iter().filter(|item| item.pasta) {
+        let sub = &item.nome;
+        let base = format!("{LIXEIRA_DA_NUVEM}/{sub}");
+        // Unidade da subpasta: itens de outra unidade dentro dela são pastas
+        // compartilhadas (OneDrive).
+        let unidade = unidade_do_id(&item.id);
+        // `envios`: backups da aba Arquivos, gravados pelo `conta:`. As demais
+        // são de uma pasta sincronizada (`backupDir1` do bisync dela).
+        let bloqueio = if sub == "envios" {
+            match state.lixeira_nuvem.bloquear_envios(account) {
+                Some(bloqueio) => Some(bloqueio),
+                None => {
+                    resultado.adiado = true;
+                    continue;
+                }
+            }
+        } else if reservar_lixeira_da_pasta(state, sub).await {
+            None
+        } else {
+            resultado.adiado = true;
+            continue;
+        };
+        // Sem `?` entre a reserva e a liberação: ela sai em qualquer caso.
+        match listar_na_lixeira(state, geracao, &fs, &base, false).await {
+            Ok(Some(filhos)) => {
+                for (nome, exclusao) in
+                    exclusoes_da_subpasta(&filhos, &preservados, provider, unidade.as_deref())
+                {
+                    let remote = format!("{base}/{nome}");
+                    let feito = match exclusao {
+                        Exclusao::Compartilhada => Err(pasta_compartilhada(&remote)),
+                        Exclusao::SoArquivos if provider == "onedrive" => {
+                            // O `delete` desceria numa pasta compartilhada.
+                            match listar_na_lixeira(state, geracao, &fs, &remote, true).await {
+                                Ok(Some(pastas))
+                                    if pastas.iter().any(|p| {
+                                        de_outra_unidade(provider, &p.id, unidade.as_deref())
+                                    }) =>
+                                {
+                                    Err(pasta_compartilhada(&remote))
+                                }
+                                Ok(_) => {
+                                    apagar_na_lixeira_da_nuvem(
+                                        state, geracao, account, provider, exclusao, &remote,
+                                    )
+                                    .await
+                                }
+                                Err(erro) => Err(erro),
+                            }
+                        }
+                        _ => {
+                            apagar_na_lixeira_da_nuvem(
+                                state, geracao, account, provider, exclusao, &remote,
+                            )
+                            .await
+                        }
+                    };
+                    anotar(&remote, feito);
+                }
+            }
+            Ok(None) => {}
+            Err(erro) => anotar(&base, Err(erro)),
+        }
+        drop(bloqueio);
+        if sub != "envios" {
+            liberar_lixeira_da_pasta(state, sub).await;
+        }
+    }
+
+    // A lixeira mudou (mesmo numa falha parcial): medida e cota relidas.
+    state.lixeira_nuvem.invalidar(account);
+    if resultado.liberou {
+        state.usage_lido_em.lock().await.remove(account);
+        state
+            .push_activity(
+                "account",
+                if resultado.na_lixeira_do_provedor {
+                    crate::idioma::texto(
+                        "Lixeira na nuvem esvaziada (parte foi para a lixeira do provedor)",
+                        "Cloud trash emptied (some went to the provider's trash)",
+                    )
+                } else {
+                    crate::idioma::texto("Lixeira na nuvem esvaziada", "Cloud trash emptied")
+                },
+                account,
+                None,
+            )
+            .await;
+    }
+    if let Some(erro) = resultado.erro.take() {
+        resultado.erro = Some(crate::idioma::escolhe(
+            format!("não foi possível esvaziar toda a lixeira na nuvem: {erro}"),
+            format!("couldn't empty the whole cloud trash: {erro}"),
+        ));
+    }
+    Ok(resultado)
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -2407,6 +3146,134 @@ mod tests {
     }
 
     #[test]
+    fn esvaziar_lixeira_da_nuvem_apaga_de_vez_no_drive_e_no_onedrive() {
+        assert_eq!(
+            fs_para_apagar_de_vez("gd", "drive"),
+            "gd,use_trash=false,skip_shortcuts=true:"
+        );
+        assert_eq!(fs_da_lixeira("gd", "drive"), "gd,skip_shortcuts=true:");
+        assert_eq!(fs_da_lixeira("od", "onedrive"), "od:");
+        assert_eq!(
+            fs_para_apagar_de_vez("od", "onedrive"),
+            "od,hard_delete=true:"
+        );
+        // Sem opção equivalente: o provedor decide (Dropbox, Nextcloud).
+        assert_eq!(fs_para_apagar_de_vez("db", "dropbox"), "db:");
+        assert_eq!(fs_para_apagar_de_vez("nc", "nextcloud"), "nc:");
+    }
+
+    #[test]
+    fn lixeira_da_nuvem_inexistente_e_so_pista() {
+        assert!(parece_inexistente(&AppError::new(
+            "error listing: directory not found".to_string()
+        )));
+        assert!(!parece_inexistente(&AppError::new(
+            "couldn't connect: timeout".to_string()
+        )));
+    }
+
+    #[test]
+    fn esvaziar_mantem_as_pastas_dos_dias_em_uso() {
+        // 2026-12-20 12:00 UTC.
+        let agora = 1_797_768_000_000;
+        let preservados = dias_preservados(agora);
+        assert_eq!(
+            preservados,
+            ["2026-12-19", "2026-12-20", "2026-12-21"].map(String::from)
+        );
+        let item = |nome: &str, pasta: bool, id: &str| ItemDaLixeira {
+            nome: nome.to_string(),
+            pasta,
+            id: id.to_string(),
+        };
+        let itens = vec![
+            item("2026-12-20", true, "U1#a"),
+            item("2026-12-21", true, "u1#b"),
+            item("2026-12-10", true, "U1#c"),
+            item("solto.txt", false, "U1#d"),
+            item("outra", true, "U1#e"),
+            item("compartilhada", true, "OUTRA#f"),
+        ];
+        let esperado = |ultima: Exclusao| {
+            vec![
+                ("2026-12-20".to_string(), Exclusao::SoArquivos),
+                ("2026-12-21".to_string(), Exclusao::SoArquivos),
+                ("2026-12-10".to_string(), Exclusao::Pasta),
+                ("solto.txt".to_string(), Exclusao::Arquivo),
+                ("outra".to_string(), Exclusao::Pasta),
+                ("compartilhada".to_string(), ultima),
+            ]
+        };
+        // No OneDrive, a pasta de outra unidade ("Adicionar ao Meu OneDrive") fica.
+        assert_eq!(
+            exclusoes_da_subpasta(&itens, &preservados, "onedrive", Some("u1")),
+            esperado(Exclusao::Compartilhada)
+        );
+        // Nos outros, o ID não tem unidade: vale o nome.
+        assert_eq!(
+            exclusoes_da_subpasta(&itens, &preservados, "drive", Some("u1")),
+            esperado(Exclusao::Pasta)
+        );
+        assert_eq!(unidade_do_id("ABC#1"), Some("abc".to_string()));
+        assert_eq!(unidade_do_id("semunidade"), None);
+        // `operations/delete` ignora `remote`: o caminho vai no `fs`.
+        assert_eq!(
+            pedido_de_exclusao(
+                Exclusao::SoArquivos,
+                "gd,use_trash=false:",
+                ".brisasync-lixeira/p1/2026-12-20"
+            ),
+            (
+                "operations/delete",
+                json!({ "fs": "gd,use_trash=false:.brisasync-lixeira/p1/2026-12-20" })
+            )
+        );
+    }
+
+    #[test]
+    fn so_falta_de_permissao_cai_na_lixeira_do_provedor() {
+        // Drive: 403 de permissão (googleapi.Error: "Error 403: <msg>, <motivo>").
+        assert!(erro_de_permissao(
+            "drive",
+            "googleapi: Error 403: The user does not have sufficient permissions for this file., insufficientFilePermissions"
+        ));
+        assert!(erro_de_permissao(
+            "drive",
+            "googleapi: Error 403: Only organizers can delete items., cannotDeleteSharedDriveItem"
+        ));
+        // 403 de limite, rede, prazo e 5xx: não.
+        assert!(!erro_de_permissao(
+            "drive",
+            "googleapi: Error 403: User rate limit exceeded., userRateLimitExceeded"
+        ));
+        assert!(!erro_de_permissao(
+            "drive",
+            "googleapi: Error 500: Internal Error, internalError"
+        ));
+        assert!(!erro_de_permissao(
+            "drive",
+            "a operação na nuvem demorou demais"
+        ));
+        assert!(!erro_de_permissao("drive", "dial tcp: i/o timeout"));
+        // OneDrive: "<código>[: <interno>]: <mensagem>".
+        assert!(erro_de_permissao("onedrive", "accessDenied: Access denied"));
+        assert!(erro_de_permissao(
+            "onedrive",
+            "notSupported: permanentDelete is not supported for this drive"
+        ));
+        assert!(!erro_de_permissao(
+            "onedrive",
+            "serviceNotAvailable: try later"
+        ));
+        assert!(!erro_de_permissao(
+            "onedrive",
+            "generalException: General failure"
+        ));
+        // Sem `fs` de apagar de vez, não há o que tentar de novo.
+        assert!(!erro_de_permissao("dropbox", "insufficientFilePermissions"));
+    }
+
+    #[test]
     fn backup_do_envio_fica_na_lixeira_da_nuvem() {
         // Fora de qualquer pasta sincronizada: na raiz da conta, a regra
         // `- /.brisasync-lixeira/**` já exclui o caminho; numa subpasta, ele
@@ -2542,7 +3409,10 @@ mod tests {
     #[test]
     fn fs_para_apagar_de_vez_pula_a_lixeira_so_onde_da() {
         use super::fs_para_apagar_de_vez as fs;
-        assert_eq!(fs("Meu Drive", "drive"), "Meu Drive,use_trash=false:");
+        assert_eq!(
+            fs("Meu Drive", "drive"),
+            "Meu Drive,use_trash=false,skip_shortcuts=true:"
+        );
         assert_eq!(fs("od", "onedrive"), "od,hard_delete=true:");
         assert_eq!(fs("db", "dropbox"), "db:");
         assert_eq!(fs("nc", "nextcloud"), "nc:");

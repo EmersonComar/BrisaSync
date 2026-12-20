@@ -1,5 +1,5 @@
 use crate::models::{
-    now_ms, AccountUsage, ActivityEntry, FileChange, Profile, Settings, UpdateInfo,
+    now_ms, AccountUsage, ActivityEntry, FileChange, FolderSize, Profile, Settings, UpdateInfo,
 };
 use crate::rclone::Rclone;
 use serde::de::DeserializeOwned;
@@ -129,6 +129,211 @@ pub struct AppState {
     /// perdida copiou some da atividade. A próxima rodada da pasta entra na
     /// atividade mesmo sem mudanças, somando estes arquivos aos dela.
     pub rodadas_perdidas: std::sync::Mutex<HashMap<String, RodadaPerdida>>,
+    /// Lixeira da nuvem (`.brisasync-lixeira`) de cada conta: travas do
+    /// esvaziar e da medida, medidas guardadas e envios em curso.
+    pub lixeira_nuvem: LixeiraNaNuvem,
+}
+
+/// Por quanto tempo a medida da lixeira da nuvem vale sem nova consulta: cada
+/// medida percorre a pasta inteira na nuvem.
+pub const VALIDADE_DA_MEDIDA_DA_LIXEIRA_MS: u64 = 5 * 60 * 1000;
+
+/// O que a lixeira da nuvem de cada conta precisa lembrar (ver
+/// `commands::files::esvaziar_lixeira_da_nuvem`). As travas `std` são curtas e
+/// nunca ficam seguradas num `await`.
+#[derive(Default)]
+pub struct LixeiraNaNuvem {
+    /// Um esvaziar por conta. Trava própria: a operação na nuvem pode levar
+    /// minutos e não pode segurar `lixeira_trava`, que é da lixeira local.
+    travas: std::sync::Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+    /// Uma medida (`operations/size`) por conta por vez.
+    travas_da_medida: std::sync::Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+    estado: std::sync::Mutex<EstadoDaLixeiraNaNuvem>,
+}
+
+#[derive(Default)]
+struct EstadoDaLixeiraNaNuvem {
+    /// Contas esvaziando agora (a tela reaberta mostra "Esvaziando…").
+    esvaziando: HashSet<String>,
+    /// Envios da aba Arquivos em curso por conta: podem gravar backup em
+    /// `.brisasync-lixeira/envios`.
+    envios_em_curso: HashMap<String, usize>,
+    /// Contas cujo `envios/` está sendo apagado: nenhum envio começa nelas.
+    envios_bloqueados: HashSet<String>,
+    /// Pastas reservadas (`begin_start`) só porque a lixeira delas está sendo
+    /// apagada: não estão sincronizando (ver `AppState::pastas_sincronizando`).
+    reservadas: HashSet<String>,
+    /// Última medida boa por conta: `(lida_em_ms, tamanho)`.
+    medidas: HashMap<String, (u64, FolderSize)>,
+    /// Medida em curso por conta: `(jobid, geracao)`.
+    medindo: HashMap<String, (u64, u64)>,
+    /// Muda a cada esvaziar: uma medida que começou antes não é guardada.
+    versao: HashMap<String, u64>,
+}
+
+impl LixeiraNaNuvem {
+    fn estado(&self) -> std::sync::MutexGuard<'_, EstadoDaLixeiraNaNuvem> {
+        self.estado.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn trava_em(
+        mapa: &std::sync::Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+        conta: &str,
+    ) -> std::sync::Arc<Mutex<()>> {
+        mapa.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(conta.to_string())
+            .or_default()
+            .clone()
+    }
+
+    /// Trava do esvaziar da conta.
+    pub fn trava(&self, conta: &str) -> std::sync::Arc<Mutex<()>> {
+        Self::trava_em(&self.travas, conta)
+    }
+
+    /// Trava da medida da conta.
+    pub fn trava_da_medida(&self, conta: &str) -> std::sync::Arc<Mutex<()>> {
+        Self::trava_em(&self.travas_da_medida, conta)
+    }
+
+    /// Marca a conta como esvaziando até o guarda sair.
+    pub fn marcar_esvaziando<'a>(&'a self, conta: &str) -> Esvaziando<'a> {
+        self.estado().esvaziando.insert(conta.to_string());
+        Esvaziando(self, conta.to_string())
+    }
+
+    /// Marca (ou desmarca) a pasta como reservada pelo esvaziar.
+    pub fn marcar_reservada(&self, id: &str, reservada: bool) {
+        let mut estado = self.estado();
+        if reservada {
+            estado.reservadas.insert(id.to_string());
+        } else {
+            estado.reservadas.remove(id);
+        }
+    }
+
+    pub fn reservadas(&self) -> HashSet<String> {
+        self.estado().reservadas.clone()
+    }
+
+    pub fn esvaziando(&self) -> Vec<String> {
+        let mut contas: Vec<String> = self.estado().esvaziando.iter().cloned().collect();
+        contas.sort();
+        contas
+    }
+
+    /// Um envio que pode gravar backup em `.brisasync-lixeira/envios` da conta.
+    /// Recusado enquanto essa pasta está sendo apagada.
+    pub fn comecar_envio<'a>(&'a self, conta: &str) -> crate::error::AppResult<EnvioNaConta<'a>> {
+        let mut estado = self.estado();
+        if estado.envios_bloqueados.contains(conta) {
+            return Err(crate::error::AppError::com_codigo(
+                "lixeira_esvaziando",
+                crate::idioma::texto(
+                    "a lixeira na nuvem desta conta está sendo esvaziada; tente de novo quando terminar",
+                    "this account's cloud trash is being emptied; try again when it finishes",
+                ),
+            ));
+        }
+        *estado.envios_em_curso.entry(conta.to_string()).or_default() += 1;
+        Ok(EnvioNaConta(self, conta.to_string()))
+    }
+
+    /// Impede novos envios na conta enquanto o guarda viver. `None` se já há
+    /// envio em curso: o `envios/` fica para depois.
+    pub fn bloquear_envios<'a>(&'a self, conta: &str) -> Option<EnviosBloqueados<'a>> {
+        let mut estado = self.estado();
+        if estado.envios_em_curso.get(conta).copied().unwrap_or(0) > 0 {
+            return None;
+        }
+        estado.envios_bloqueados.insert(conta.to_string());
+        Some(EnviosBloqueados(self, conta.to_string()))
+    }
+
+    /// Medida guardada ainda válida.
+    pub fn medida_guardada(&self, conta: &str, agora_ms: u64) -> Option<FolderSize> {
+        self.estado()
+            .medidas
+            .get(conta)
+            .filter(|(lida, _)| agora_ms.saturating_sub(*lida) < VALIDADE_DA_MEDIDA_DA_LIXEIRA_MS)
+            .map(|(_, tamanho)| tamanho.clone())
+    }
+
+    pub fn versao(&self, conta: &str) -> u64 {
+        self.estado().versao.get(conta).copied().unwrap_or(0)
+    }
+
+    /// Guarda a medida se nenhum esvaziar mudou a lixeira desde `versao`.
+    pub fn guardar_medida(&self, conta: &str, versao: u64, agora_ms: u64, tamanho: &FolderSize) {
+        let mut estado = self.estado();
+        if estado.versao.get(conta).copied().unwrap_or(0) == versao {
+            estado
+                .medidas
+                .insert(conta.to_string(), (agora_ms, tamanho.clone()));
+        }
+    }
+
+    /// A lixeira mudou: esquece a medida guardada e a que estiver em curso.
+    pub fn invalidar(&self, conta: &str) {
+        let mut estado = self.estado();
+        estado.medidas.remove(conta);
+        *estado.versao.entry(conta.to_string()).or_default() += 1;
+    }
+
+    pub fn registrar_medida(&self, conta: &str, job: (u64, u64)) {
+        self.estado().medindo.insert(conta.to_string(), job);
+    }
+
+    /// A medida `job` da conta segue valendo (não foi cancelada)?
+    pub fn medida_em_curso(&self, conta: &str, job: (u64, u64)) -> bool {
+        self.estado().medindo.get(conta) == Some(&job)
+    }
+
+    pub fn encerrar_medida(&self, conta: &str, job: (u64, u64)) {
+        let mut estado = self.estado();
+        if estado.medindo.get(conta) == Some(&job) {
+            estado.medindo.remove(conta);
+        }
+    }
+
+    /// Tira todas as medidas em curso e devolve os jobs, para parar no rclone.
+    pub fn cancelar_medidas(&self) -> Vec<(u64, u64)> {
+        self.estado().medindo.drain().map(|(_, job)| job).collect()
+    }
+}
+
+/// Ver `LixeiraNaNuvem::marcar_esvaziando`.
+pub struct Esvaziando<'a>(&'a LixeiraNaNuvem, String);
+
+impl Drop for Esvaziando<'_> {
+    fn drop(&mut self) {
+        self.0.estado().esvaziando.remove(&self.1);
+    }
+}
+
+/// Ver `LixeiraNaNuvem::comecar_envio`.
+pub struct EnvioNaConta<'a>(&'a LixeiraNaNuvem, String);
+
+impl Drop for EnvioNaConta<'_> {
+    fn drop(&mut self) {
+        let mut estado = self.0.estado();
+        if let Some(n) = estado.envios_em_curso.get_mut(&self.1) {
+            *n = n.saturating_sub(1);
+            if *n == 0 {
+                estado.envios_em_curso.remove(&self.1);
+            }
+        }
+    }
+}
+
+/// Ver `LixeiraNaNuvem::bloquear_envios`.
+pub struct EnviosBloqueados<'a>(&'a LixeiraNaNuvem, String);
+
+impl Drop for EnviosBloqueados<'_> {
+    fn drop(&mut self) {
+        self.0.estado().envios_bloqueados.remove(&self.1);
+    }
 }
 
 /// Arquivos de uma rodada que o app não registrou (ver `AppState::rodadas_perdidas`).
@@ -241,6 +446,7 @@ impl AppState {
             saindo: AtomicBool::new(false),
             admissao: Mutex::new(()),
             rodadas_perdidas: std::sync::Mutex::new(HashMap::new()),
+            lixeira_nuvem: LixeiraNaNuvem::default(),
         }
     }
 
@@ -360,6 +566,16 @@ impl AppState {
         );
         pastas.sort_unstable();
         pastas.dedup();
+        pastas
+    }
+
+    /// `pastas_em_andamento` sem as reservadas pelo Esvaziar da lixeira na
+    /// nuvem: para a tela e a bandeja, que não devem mostrar "sincronizando"
+    /// por isso. A admissão e o autosync seguem com `pastas_em_andamento`.
+    pub async fn pastas_sincronizando(&self) -> Vec<String> {
+        let reservadas = self.lixeira_nuvem.reservadas();
+        let mut pastas = self.pastas_em_andamento().await;
+        pastas.retain(|id| !reservadas.contains(id));
         pastas
     }
 
@@ -959,6 +1175,53 @@ mod tests {
     use crate::models::{ActivityEntry, FileChange, Settings};
     use std::path::PathBuf;
 
+    #[test]
+    fn lixeira_na_nuvem_guarda_a_medida_e_marca_o_esvaziar() {
+        let lixeira = super::LixeiraNaNuvem::default();
+        let tamanho = crate::models::FolderSize {
+            count: 2,
+            bytes: 10,
+            sizeless: 0,
+        };
+        let versao = lixeira.versao("gd");
+        lixeira.guardar_medida("gd", versao, 1_000, &tamanho);
+        assert_eq!(lixeira.medida_guardada("gd", 2_000), Some(tamanho.clone()));
+        // Vencida depois da validade.
+        assert_eq!(
+            lixeira.medida_guardada("gd", 1_000 + super::VALIDADE_DA_MEDIDA_DA_LIXEIRA_MS),
+            None
+        );
+        // Uma medida que começou antes de um esvaziar não é guardada.
+        let antiga = lixeira.versao("gd");
+        lixeira.invalidar("gd");
+        assert_eq!(lixeira.medida_guardada("gd", 2_000), None);
+        lixeira.guardar_medida("gd", antiga, 2_000, &tamanho);
+        assert_eq!(lixeira.medida_guardada("gd", 2_000), None);
+
+        // Esvaziando só enquanto o guarda vive.
+        {
+            let _guarda = lixeira.marcar_esvaziando("gd");
+            assert_eq!(lixeira.esvaziando(), vec!["gd".to_string()]);
+        }
+        assert!(lixeira.esvaziando().is_empty());
+
+        // Envio e esvaziar do `envios/` se excluem, por conta.
+        let envio = lixeira.comecar_envio("gd").unwrap();
+        assert!(lixeira.bloquear_envios("gd").is_none());
+        assert!(lixeira.bloquear_envios("od").is_some());
+        drop(envio);
+        let bloqueio = lixeira.bloquear_envios("gd").unwrap();
+        assert!(lixeira.comecar_envio("gd").is_err());
+        drop(bloqueio);
+        assert!(lixeira.comecar_envio("gd").is_ok());
+
+        // Cancelar tira as medidas em curso.
+        lixeira.registrar_medida("gd", (7, 1));
+        assert!(lixeira.medida_em_curso("gd", (7, 1)));
+        assert_eq!(lixeira.cancelar_medidas(), vec![(7, 1)]);
+        assert!(!lixeira.medida_em_curso("gd", (7, 1)));
+    }
+
     fn arquivo(nome: &str, action: &str) -> FileChange {
         FileChange {
             name: nome.to_string(),
@@ -1051,6 +1314,20 @@ mod tests {
             state.concluir_job_detalhado(2, 0, None).await,
             Conclusao::Aplicar
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn pasta_reservada_pela_lixeira_nao_aparece_sincronizando() {
+        let dir = pasta_temporaria("reservada-lixeira");
+        let state = AppState::load(dir.clone());
+        assert!(state.begin_start("p1").await);
+        assert!(state.begin_start("p2").await);
+        state.lixeira_nuvem.marcar_reservada("p2", true);
+        assert_eq!(state.pastas_em_andamento().await, vec!["p1", "p2"]);
+        assert_eq!(state.pastas_sincronizando().await, vec!["p1"]);
+        state.lixeira_nuvem.marcar_reservada("p2", false);
+        assert_eq!(state.pastas_sincronizando().await, vec!["p1", "p2"]);
         let _ = std::fs::remove_dir_all(dir);
     }
 

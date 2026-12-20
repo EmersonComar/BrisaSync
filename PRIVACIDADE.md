@@ -152,7 +152,11 @@ computador e na sua conta:
   mês; sem essa permissão, como num drive compartilhado, vão para a lixeira do
   provedor); no Dropbox e no
   Nextcloud, eles vão para a área de arquivos excluídos do provedor, que segue
-  as regras dele. Para liberar espaço antes, apague a pasta no provedor.
+  as regras dele. Para liberar espaço antes, use **Esvaziar** em "Lixeira na
+  nuvem", na aba Lixeira, ou apague a pasta no provedor. O Esvaziar segue a
+  mesma regra: no Google Drive e no OneDrive apaga de vez quando a conta
+  permite; sem essa permissão, os arquivos vão para a lixeira do provedor, e o
+  espaço só volta quando ela for esvaziada lá.
 
 ### Como apagar tudo
 
@@ -195,7 +199,10 @@ and settings stay on your computer. Replaced or deleted files are kept for 30
 days: on your computer in the app's trash, and in your own cloud account in the
 `.brisasync-lixeira` folder. After that the app deletes the cloud copies for
 good on Google Drive and OneDrive; on Dropbox and Nextcloud they go to the
-provider's deleted files area.
+provider's deleted files area. The cloud copies can be removed sooner with
+**Empty** under "Cloud trash", in the Trash tab, which follows the same rule:
+without permission to delete for good (as in a shared drive) they go to the
+provider's trash, and the space only comes back once it's emptied there.
 
 **Where files are stored.** Linux: settings, history and trash in
 `~/.config/app.brisasync.BrisaSync`, credentials in

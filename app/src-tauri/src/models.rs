@@ -364,7 +364,7 @@ impl Default for Settings {
 }
 
 /// Resultado de `operations/size`: quanto ocupa uma pasta na nuvem.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderSize {
     pub count: u64,

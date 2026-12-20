@@ -121,6 +121,18 @@ export type FolderSize = {
   sizeless: number;
 };
 
+/** Resultado do Esvaziar da lixeira na nuvem. */
+export type EsvaziamentoDaNuvem = {
+  /** Algo foi apagado (ou foi para a lixeira do provedor): a cota muda. */
+  liberou: boolean;
+  /** Ficou a lixeira de pastas sincronizando agora ou dos envios em curso. */
+  adiado: boolean;
+  /** Parte foi para a lixeira do provedor: o espaço só volta quando ela for esvaziada lá. */
+  naLixeiraDoProvedor: boolean;
+  /** Parte não pôde ser apagada (falha parcial). */
+  erro?: string;
+};
+
 export type RemoteEntry = {
   name: string;
   path: string;

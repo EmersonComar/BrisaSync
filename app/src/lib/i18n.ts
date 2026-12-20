@@ -131,8 +131,41 @@ const EN: Record<string, string> = {
   "Restaurado para {caminho}": "Restored to {caminho}",
   "Lixeira esvaziada.": "Trash emptied.",
   "Lixeira e versões anteriores": "Trash and previous versions",
-  "Arquivos sobrescritos ou apagados ficam guardados por 30 dias.":
-    "Overwritten or deleted files are kept for 30 days.",
+  "Arquivos sobrescritos ou apagados neste computador ficam guardados por 30 dias.":
+    "Files overwritten or deleted on this computer are kept for 30 days.",
+  "Lixeira na nuvem": "Cloud trash",
+  "Na nuvem, o que a sincronização apaga ou substitui fica 30 dias na pasta .brisasync-lixeira de cada conta e ocupa espaço da sua cota.":
+    "In the cloud, whatever syncing deletes or replaces stays 30 days in each account's .brisasync-lixeira folder and takes up space in your quota.",
+  "Calculando…": "Calculating…",
+  "Não foi possível medir: {erro}": "Couldn't measure: {erro}",
+  "Vazia": "Empty",
+  "{tamanho} em 1 arquivo": "{tamanho} in 1 file",
+  "{tamanho} em {n} arquivos": "{tamanho} in {n} files",
+  "Esvaziando…": "Emptying…",
+  "Esvaziar a lixeira na nuvem de {conta}": "Empty the cloud trash of {conta}",
+  "Esvaziar a lixeira na nuvem de {conta}?": "Empty the cloud trash of {conta}?",
+  "Saem da .brisasync-lixeira desta conta: {quanto}.": "Removed from this account's .brisasync-lixeira: {quanto}.",
+  "A exclusão é definitiva: os arquivos não passam pela lixeira do Google Drive e não dá para recuperá-los. Se a conta não puder apagar de vez (num drive compartilhado, por exemplo), eles vão para a lixeira do Google Drive.":
+    "This is permanent: the files skip the Google Drive trash and cannot be recovered. If the account can't delete permanently (in a shared drive, for example), they go to the Google Drive trash.",
+  "A exclusão é definitiva: os arquivos não passam pela lixeira do OneDrive e não dá para recuperá-los. Se a conta não puder apagar de vez, eles vão para a lixeira do OneDrive.":
+    "This is permanent: the files skip the OneDrive recycle bin and cannot be recovered. If the account can't delete permanently, they go to the OneDrive recycle bin.",
+  "Foi para a lixeira do Google Drive: o espaço só volta quando ela for esvaziada lá.":
+    "It went to the Google Drive trash: the space only comes back once it's emptied there.",
+  "Foi para a lixeira do OneDrive: o espaço só volta quando ela for esvaziada lá.":
+    "It went to the OneDrive recycle bin: the space only comes back once it's emptied there.",
+  "Em alguns provedores, a cota leva alguns minutos para mostrar o espaço liberado.":
+    "With some providers, the quota takes a few minutes to show the freed space.",
+  "Medir de novo a lixeira na nuvem de {conta}": "Measure the cloud trash of {conta} again",
+  "Lixeira na nuvem medida.": "Cloud trash measured.",
+  "Uma parte fica para depois: há pastas sincronizando ou envios em andamento.":
+    "Some of it is left for later: folders are syncing or uploads are in progress.",
+  "Os arquivos vão para os arquivos excluídos do Dropbox, que não contam no seu espaço.":
+    "The files go to Dropbox's deleted files, which don't count against your space.",
+  "Os arquivos vão para os arquivos excluídos do servidor, que não contam na sua cota, mas ocupam o disco do servidor até ele os apagar.":
+    "The files go to the server's deleted files, which don't count against your quota but take up the server's disk until it deletes them.",
+  "A lixeira de pastas que estiverem sincronizando agora fica para depois.":
+    "The trash of folders that are syncing right now is left for later.",
+  "Lixeira na nuvem de {conta} esvaziada.": "Cloud trash of {conta} emptied.",
   "Esvaziar lixeira": "Empty trash",
   "Nenhum arquivo na lixeira.": "No files in trash.",
   "Restaurar": "Restore",
@@ -778,6 +811,9 @@ const EN: Record<string, string> = {
   "Falha ao retomar": "Could not resume",
   "Conta conectada": "Account connected",
   "Conta removida": "Account removed",
+  "Lixeira na nuvem esvaziada": "Cloud trash emptied",
+  "Lixeira na nuvem esvaziada (parte foi para a lixeira do provedor)":
+    "Cloud trash emptied (some went to the provider's trash)",
   "Pasta adicionada": "Folder added",
   "Trava antiga do bisync removida": "Old bisync lock removed",
   "Ressincronização iniciada": "Resync started",

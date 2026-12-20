@@ -7,8 +7,9 @@
 //! Sem rclone o teste é pulado localmente, mas falha no CI (`CI` definido).
 
 use super::files::{
-    aplicar_no_disco, collect_conflict_files, espelhar_na_nuvem, filtro_do_tamanho, fs_do_tamanho,
-    plano_de_resolucao, ConflictSlot,
+    aplicar_no_disco, collect_conflict_files, espelhar_na_nuvem, esvaziar_lixeira_da_nuvem,
+    filtro_do_tamanho, fs_do_tamanho, plano_de_resolucao, tamanho_da_lixeira_da_nuvem,
+    ConflictSlot,
 };
 use super::parametros_do_bisync;
 use crate::rclone::Rclone;
@@ -1747,6 +1748,152 @@ async fn poda_da_lixeira_apaga_de_vez_com_opcao_na_conexao() {
             "{provedor}"
         );
     }
+    state.rclone.stop().await;
+    let _ = fs::remove_dir_all(&raiz);
+}
+
+/// Lixeira da nuvem pela API real do rclone: mede, esvazia só o que não está em
+/// rodada nem em envio (`adiado`), apaga os dias antigos inteiros e, da pasta
+/// de hoje, só os arquivos (as pastas ficam: no Drive/OneDrive o `fs` em cache
+/// do `backupDir1` guarda o ID delas). Logo depois, uma rodada real do bisync
+/// com o `backupDir1` de hoje segue gravando na lixeira.
+#[tokio::test]
+async fn lixeira_da_nuvem_mede_e_esvazia_sem_tocar_na_pasta_em_rodada() {
+    if !achar_rclone() {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "rclone não encontrado no CI: rode scripts/fetch-rclone.sh"
+        );
+        eprintln!("rclone não encontrado: teste da lixeira da nuvem pulado");
+        return;
+    }
+    let hoje = super::dia_da_lixeira(super::now_ms());
+    let raiz = pasta_temporaria("lixeira-nuvem");
+    let nuvem = raiz.join("nuvem");
+    let local = raiz.join("local");
+    fs::create_dir_all(&local).unwrap();
+    escrever(&nuvem, "Documentos/fica.txt", "não é lixeira");
+    escrever(&nuvem, "Documentos/vai-sumir.txt", "apagado no computador");
+    escrever(
+        &nuvem,
+        &format!(".brisasync-lixeira/p1/{hoje}/Sub/a.txt"),
+        "aaaa",
+    );
+    escrever(&nuvem, ".brisasync-lixeira/p1/2020-01-01/velho.txt", "v");
+    escrever(
+        &nuvem,
+        &format!(".brisasync-lixeira/envios/{hoje}/b.txt"),
+        "bb",
+    );
+    escrever(&nuvem, &format!(".brisasync-lixeira/p2/{hoje}/c.txt"), "c");
+    escrever(&nuvem, ".brisasync-lixeira/solto.txt", "ddddd");
+    let conta = conta_de_teste("lixeira", &nuvem);
+    // As contas vêm do ambiente do daemon: as duas antes de ele subir.
+    fs::create_dir_all(raiz.join("vazia")).unwrap();
+    let outra = conta_de_teste("semlixeira", &raiz.join("vazia"));
+
+    let state = crate::state::AppState::load(raiz.join("dados"));
+    let antes = tamanho_da_lixeira_da_nuvem(&state, &conta, "alias")
+        .await
+        .expect("tamanho da lixeira");
+    assert_eq!((antes.count, antes.bytes), (5, 13));
+    // Guardada: um arquivo novo não aparece até a validade passar ou um
+    // esvaziar invalidar a medida.
+    escrever(&nuvem, &format!(".brisasync-lixeira/p1/{hoje}/z.txt"), "z");
+    let guardada = tamanho_da_lixeira_da_nuvem(&state, &conta, "alias")
+        .await
+        .unwrap();
+    assert_eq!((guardada.count, guardada.bytes), (5, 13));
+
+    // p2 em rodada (reservada) e um envio em curso: as duas ficam intactas.
+    assert!(state.begin_start("p2").await);
+    let envio = state.lixeira_nuvem.comecar_envio(&conta).unwrap();
+    let resultado = esvaziar_lixeira_da_nuvem(&state, &conta, "drive")
+        .await
+        .expect("esvaziar o que não está ocupado");
+    assert!(resultado.adiado && resultado.liberou);
+    assert!(!resultado.na_lixeira_do_provedor);
+    assert_eq!(resultado.erro, None);
+    let lixeira = nuvem.join(".brisasync-lixeira");
+    // Hoje: arquivos saem, pastas ficam. Dia antigo: sai inteiro.
+    assert!(lixeira.join(format!("p1/{hoje}/Sub")).is_dir());
+    assert!(!lixeira.join(format!("p1/{hoje}/Sub/a.txt")).exists());
+    assert!(!lixeira.join(format!("p1/{hoje}/z.txt")).exists());
+    assert!(!lixeira.join("p1/2020-01-01").exists());
+    assert!(!lixeira.join("solto.txt").exists());
+    assert!(lixeira.join(format!("p2/{hoje}/c.txt")).is_file());
+    assert!(lixeira.join(format!("envios/{hoje}/b.txt")).is_file());
+    assert!(nuvem.join("Documentos/fica.txt").is_file());
+    // A reserva de p2 continua a do teste (a de p1 foi liberada).
+    assert!(!state.begin_start("p2").await);
+    assert!(state.begin_start("p1").await);
+    state.end_start("p1").await;
+    assert!(state.lixeira_nuvem.esvaziando().is_empty());
+
+    // Logo depois, uma rodada real com o `backupDir1` de hoje ainda grava nele.
+    // O 404 por ID em cache (o `fs` do `backupDir1` guarda o ID da pasta do
+    // dia no Drive e no OneDrive) não se reproduz com alias/local, que vão por
+    // caminho: a proteção (pastas de dia preservadas) se apoia no fonte do
+    // rclone. Aqui fica provado que a pasta de hoje segue utilizável.
+    let params = |resync: bool| {
+        super::parametros_do_bisync(
+            &format!("{conta}:Documentos"),
+            &local.to_string_lossy(),
+            resync,
+            Vec::new(),
+            &raiz.join("lixeira-local"),
+            &super::lixeira_da_nuvem_do_dia(&conta, "p1", super::now_ms()),
+            "none",
+            false,
+        )
+    };
+    let workdir = raiz.join("work");
+    fs::create_dir_all(&workdir).unwrap();
+    let status = rodar(&state.rclone, params(true), &workdir).await;
+    assert_eq!(status["success"], true, "resync: {status}");
+    fs::remove_file(local.join("vai-sumir.txt")).unwrap();
+    let status = rodar(&state.rclone, params(false), &workdir).await;
+    assert_eq!(status["success"], true, "bisync: {status}");
+    assert!(!nuvem.join("Documentos/vai-sumir.txt").exists());
+    assert!(
+        lixeira.join(format!("p1/{hoje}/vai-sumir.txt")).is_file(),
+        "{:?}",
+        walk(&lixeira)
+    );
+
+    // Enquanto o `envios/` é apagado, um envio novo na conta é recusado.
+    drop(envio);
+    {
+        let _bloqueio = state.lixeira_nuvem.bloquear_envios(&conta).unwrap();
+        let erro = state.lixeira_nuvem.comecar_envio(&conta).err().unwrap();
+        assert_eq!(erro.code.as_deref(), Some("lixeira_esvaziando"));
+    }
+
+    state.end_start("p2").await;
+    let resultado = esvaziar_lixeira_da_nuvem(&state, &conta, "alias")
+        .await
+        .expect("esvaziar o resto");
+    assert!(resultado.liberou && !resultado.adiado && resultado.erro.is_none());
+    // Sobram só pastas vazias: o tamanho conta só arquivos, e a tela diz "Vazia".
+    let depois = tamanho_da_lixeira_da_nuvem(&state, &conta, "alias")
+        .await
+        .expect("tamanho depois");
+    assert_eq!((depois.count, depois.bytes, depois.sizeless), (0, 0, 0));
+    assert!(lixeira.join(format!("envios/{hoje}")).is_dir());
+    assert!(nuvem.join("Documentos/fica.txt").is_file());
+
+    // Lixeira que nunca existiu: vazia, sem erro.
+    let vazia = tamanho_da_lixeira_da_nuvem(&state, &outra, "alias")
+        .await
+        .expect("lixeira inexistente");
+    assert_eq!((vazia.count, vazia.bytes), (0, 0));
+    assert_eq!(
+        esvaziar_lixeira_da_nuvem(&state, &outra, "alias")
+            .await
+            .expect("esvaziar lixeira inexistente"),
+        Default::default()
+    );
+
     state.rclone.stop().await;
     let _ = fs::remove_dir_all(&raiz);
 }

@@ -5,13 +5,16 @@ import { Modal } from "../components/Modal";
 import { api, errorCode, errorMessage, isDesktop } from "../lib/bridge";
 import { formatBytes, fullDateTime, relativeTime } from "../lib/format";
 import { useT } from "../lib/i18n";
-import type { Profile, TrashItem } from "../lib/types";
+import type { Account, Profile, TrashItem } from "../lib/types";
+import { LixeiraDaNuvem } from "./LixeiraDaNuvem";
 
 export function Trash({
   notify,
   onCountChange,
   recarregar,
   profiles = [],
+  accounts = [],
+  onCloudTrashEmptied,
 }: {
   notify: (message: string, kind?: "info" | "ok" | "error") => void;
   // Mantém o contador da barra lateral em dia: abrir, restaurar e esvaziar mexem na mesma lista.
@@ -20,6 +23,10 @@ export function Trash({
   recarregar?: number;
   // Para dizer de qual pasta cada arquivo veio.
   profiles?: Profile[];
+  // Contas da seção "Lixeira na nuvem".
+  accounts?: Account[];
+  // Depois de esvaziar a lixeira na nuvem: o App relê a cota, forçando.
+  onCloudTrashEmptied?: (conta: string) => void;
 }) {
   const t = useT();
   const [trash, setTrash] = useState<TrashItem[]>([]);
@@ -113,7 +120,7 @@ export function Trash({
           <div>
             <h3 style={{ margin: 0, fontSize: "var(--fs-lg)" }}>{t("Lixeira e versões anteriores")}</h3>
             <p style={{ margin: "4px 0 0", fontSize: "var(--fs-md)", color: "var(--muted)" }}>
-              {t("Arquivos sobrescritos ou apagados ficam guardados por 30 dias.")}
+              {t("Arquivos sobrescritos ou apagados neste computador ficam guardados por 30 dias.")}
             </p>
           </div>
           {trash.length > 0 ? (
@@ -194,6 +201,8 @@ export function Trash({
           </div>
         )}
       </section>
+
+      <LixeiraDaNuvem accounts={accounts} notify={notify} onEsvaziada={onCloudTrashEmptied} />
 
       {confirmarEsvaziar ? (
         <Modal

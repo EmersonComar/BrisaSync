@@ -519,6 +519,35 @@ class DemoBackend {
     this.trash = [];
   }
 
+  // Lixeira na nuvem do modo demonstração: só a primeira conta tem algo.
+  private lixeiraDaNuvem: Record<string, { count: number; bytes: number; sizeless: number }> = {};
+
+  async cloudTrashUsage(account: string) {
+    await delay(220);
+    const vazia = { count: 0, bytes: 0, sizeless: 0 };
+    if (!(account in this.lixeiraDaNuvem)) {
+      this.lixeiraDaNuvem[account] = account === this.accounts[0]?.name ? { count: 37, bytes: 1.8 * 1024 * MB, sizeless: 0 } : vazia;
+    }
+    return this.lixeiraDaNuvem[account];
+  }
+
+  private esvaziandoNaNuvem = new Set<string>();
+
+  async cloudTrashEmptying(): Promise<string[]> {
+    return [...this.esvaziandoNaNuvem];
+  }
+
+  async emptyCloudTrash(account: string) {
+    this.esvaziandoNaNuvem.add(account);
+    try {
+      await delay(500);
+      this.lixeiraDaNuvem[account] = { count: 0, bytes: 0, sizeless: 0 };
+      return { liberou: true, adiado: false, naLixeiraDoProvedor: false };
+    } finally {
+      this.esvaziandoNaNuvem.delete(account);
+    }
+  }
+
   /// Os números da demonstração são fixos: forçar a releitura não muda nada.
   async accountUsage(_forcar?: boolean) {
     await delay(120);
